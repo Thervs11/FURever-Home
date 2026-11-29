@@ -1,79 +1,27 @@
-# Pet Adoption App
+# FURever Home
 
-A mobile application developed using **React Native and Expo** that aims to help users discover and browse pets available for adoption.
+FURever Home is a mobile-first pet adoption app built with React Native and Expo. This repository contains the first navigable app foundation based on the Phase 1 analysis and screen inventory.
 
-## Project Description
+## App structure
 
-The Pet Adoption App provides a simple and user-friendly interface where users can explore available pets, view pet information, and find potential companions for adoption.
+- **Entry flow:** Splash → onboarding → welcome → login or sign-up → ID verification.
+- **Adopter:** Home, Map, Favorites, Messages, and Profile tabs, plus pet, application, meetup, and notification screens.
+- **Pet Lister:** Dashboard, My listings, Add pet, Messages, and Profile tabs, plus applications, listing, and meetup workflows.
+- **Administrator:** Overview, Users, Verify, Listings, and More tabs for moderation and account tasks.
+- **Manager:** Overview, Adoptions, Meetups, Listings, and More tabs for monitoring and coordination.
+- **Shared design system:** reusable cards, fields, badges, chips, buttons, map/photo placeholders, and accessible mobile touch targets.
 
-This project is developed as part of our academic requirements.
+Routes live in `src/app/`; reusable UI and workflow screens live in `src/components/`. Role-specific screens share route layouts and common components.
 
-## Technologies Used
+## Current prototype limits
 
-- React Native
-- Expo
-- JavaScript
-- NativeWind
-- Tailwind CSS
-- Git and GitHub
+The screens use sample data and placeholder map/photo areas. Sign-in, Google sign-in, uploads, messaging, notifications, account moderation, and adoption records are not connected to a backend yet. Admin and Manager dashboards are previewable from Welcome for design review; real accounts should be provisioned by an Admin. Identity document images must remain private to authorized Admins when a backend is added.
 
-## Planned Features
-
-- **Home Screen:** Displays featured pets and adoption categories.
-- **Browse Pets:** View available pets for adoption.
-- **Search and Filter:** Find pets based on name or category.
-- **Pet Details:** View information about a selected pet.
-- **Favorites:** Save pets to a favorites list.
-- **API Integration:** Retrieve pet information from an API.
-
-## Installation and Setup
-
-1. Clone the repository:
-
-```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
-```
-
-2. Navigate to the project folder:
-
-```bash
-cd pet-adoption
-```
-
-3. Install dependencies:
+## Run locally
 
 ```bash
 npm install
-```
-
-4. Start the Expo development server:
-
-```bash
 npx expo start
 ```
 
-5. Choose how to preview the application:
-   - Press `a` to open Android Emulator.
-   - Press `w` to open the web preview.
-   - Scan the QR code using Expo Go on your Android phone.
-
-## Development Status
-
-**Status:** In Development
-
-This application is currently under development. Features and functionalities will be implemented progressively.
-
-## Developers
-
-Developed by a team of 3 students as part of an academic project.
-
-## Missing Functionalities:
-
-1. splash screen - used lottiefiles for lightweight animation via json
-2. login
-3. main screen - and its component inside
-4. filter pagination - ux ng dashboard para madali ma sort out yung mga cards
-5. remove scan and replace it with submit photo for verification
-6. API suggestion to use - google, websocket chat feature, openstreet/ leaflet
-
-4 users of this app - Admin, Adoptee, Manager, Magpapa-adopt
+Use the Expo CLI to open Android, iOS, or web previews.
