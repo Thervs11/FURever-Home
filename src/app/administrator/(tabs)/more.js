@@ -1,2 +1,2 @@
-import RoleScreen from '../../../components/RoleScreen';
-export default function MoreRoute() { return <RoleScreen role="administrator" page="more" />; }
+import AdminScreens from '../../../components/AdminScreens';
+export default function MoreRoute() { return <AdminScreens screen="more" />; }

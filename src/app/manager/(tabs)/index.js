@@ -1,2 +1,2 @@
-import RoleScreen from '../../../components/RoleScreen';
-export default function OverviewRoute() { return <RoleScreen role="manager" page="overview" />; }
+import ManagerScreens from '../../../components/ManagerScreens';
+export default function OverviewRoute() { return <ManagerScreens screen="overview" />; }

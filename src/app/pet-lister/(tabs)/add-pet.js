@@ -1,2 +1,2 @@
-import WorkflowPage from '../../../components/WorkflowPage';
-export default function AddPetRoute() { return <WorkflowPage role="pet-lister" screen="add-pet" />; }
+import PetListerScreens from '../../../components/PetListerScreens';
+export default function AddPetRoute() { return <PetListerScreens screen="add-pet" />; }

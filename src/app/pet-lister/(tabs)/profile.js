@@ -1,2 +1,2 @@
-import RoleScreen from '../../../components/RoleScreen';
-export default function ProfileRoute() { return <RoleScreen role="pet-lister" page="profile" />; }
+import PetListerScreens from '../../../components/PetListerScreens';
+export default function ProfileRoute() { return <PetListerScreens screen="profile" />; }

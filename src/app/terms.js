@@ -1,8 +1,7 @@
-import { useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
-import { useAgreement } from '../context/AgreementContext';
-import { Button, Card, Heading, Page, TopBar, colors, styles } from '../components/ui';
+import { Card, Page, colors, fontFamilies, styles } from '../components/ui';
 
 const sections = {
   Terms: [
@@ -28,37 +27,142 @@ const sections = {
 };
 
 export default function TermsScreen() {
+  const { height, width } = useWindowDimensions();
   const [active, setActive] = useState('Terms');
   const [read, setRead] = useState({ Terms: false, Privacy: false });
-  const [checked, setChecked] = useState(false);
   const scrollRef = useRef(null);
   const offsets = useRef({ Terms: 0, Privacy: 0 });
-  const agreement = useAgreement();
-  function switchSection(section) {
-    setActive(section);
-    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: offsets.current[section], animated: false }));
+  const checked = read.Terms && read.Privacy;
+
+  useEffect(() => {
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: offsets.current[active], animated: false }));
+  }, [active]);
+
+  function handleScroll(event) {
+    const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
+    offsets.current[active] = Math.max(0, contentOffset.y);
+    if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 12) {
+      setRead((current) => current[active] ? current : { ...current, [active]: true });
+    }
   }
-  return <Page>
-    <TopBar title="Terms and Privacy" back />
-    <Heading title="Terms and Privacy" subtitle="Please review both sections before accepting." />
-    <View style={{ flexDirection: 'row', gap: 8 }}>
-      {Object.keys(sections).map((section) => <Pressable key={section} onPress={() => switchSection(section)} style={{ flex: 1, minHeight: 42, justifyContent: 'center', alignItems: 'center', borderRadius: 24, backgroundColor: active === section ? colors.brand : colors.white, borderWidth: 1, borderColor: active === section ? colors.brand : colors.line }}><Text style={{ color: colors.ink, fontWeight: '700' }}>{section}{read[section] ? ' ✓' : ''}</Text></Pressable>)}
-    </View>
-    <Card style={{ padding: 0, overflow: 'hidden' }}>
-      <ScrollView ref={scrollRef} style={{ height: 410 }} contentContainerStyle={{ padding: 16, gap: 18 }} onScroll={(event) => {
-        const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
-        offsets.current[active] = contentOffset.y;
-        if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 12 && !read[active]) setRead((current) => ({ ...current, [active]: true }));
-      }} scrollEventThrottle={100}>
-        {sections[active].map(([title, body]) => <View key={title} style={{ gap: 5 }}><Text style={styles.cardTitle}>{title}</Text><Text style={styles.bodyText}>{body}</Text></View>)}
-        <Text style={styles.bodySmall}>End of {active}.</Text>
-      </ScrollView>
-    </Card>
-    <Text style={styles.bodySmall}>{read.Terms ? 'Terms read' : 'Read Terms to the bottom'} · {read.Privacy ? 'Privacy read' : 'Read Privacy to the bottom'}</Text>
-    <Pressable disabled={!read.Terms || !read.Privacy} accessibilityRole="checkbox" accessibilityState={{ checked, disabled: !read.Terms || !read.Privacy }} onPress={() => setChecked((value) => !value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, opacity: read.Terms && read.Privacy ? 1 : 0.55 }}>
-      <View style={{ width: 22, height: 22, borderRadius: 5, borderWidth: 1, borderColor: checked ? colors.deep : '#8B9099', backgroundColor: checked ? colors.brand : colors.white, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontWeight: '700', color: colors.deep }}>{checked ? '✓' : ''}</Text></View>
-      <Text style={styles.bodyText}>I agree to these Terms and Conditions and Privacy Policy.</Text>
-    </Pressable>
-    <Button label="Accept and continue" disabled={!checked || !read.Terms || !read.Privacy} onPress={() => { agreement.setAccepted(true); router.back(); }} />
-  </Page>;
+
+  function returnToOnboarding() {
+    router.replace('/onboarding');
+  }
+
+  return (
+    <Page
+      scroll={false}
+      style={{ backgroundImage: 'linear-gradient(180deg, #e8e5cf 0%, #cad9b8 100%)' }}
+      contentStyle={{ flex: 1, minHeight: 0 }}
+    >
+      <View style={{ gap: 5, marginBottom: height * 0.05, transform: [{ translateY: height * 0.025 }] }}>
+        <Text style={styles.heading}>Terms and Privacy Policy</Text>
+        <Text style={styles.subtitle}>Please review both sections before accepting.</Text>
+      </View>
+
+      <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="tablist">
+        {Object.keys(sections).map((section) => {
+          const selected = active === section;
+          return (
+            <Pressable key={section} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => setActive(section)} style={{ alignItems: 'center', backgroundColor: selected ? colors.brand : colors.white, borderColor: selected ? colors.brand : colors.line, borderRadius: 22, borderWidth: 1, flex: 1, justifyContent: 'center', minHeight: 44, paddingHorizontal: 10 }}>
+              <Text style={{ color: selected ? colors.ink : colors.deep, fontFamily: fontFamilies.semibold, fontSize: 13 }}>{section}{read[section] ? ' ✓' : ''}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View
+        style={{
+          borderRadius: 14,
+          elevation: 5,
+          flex: 0.978898284,
+          marginBottom: 25,
+          minHeight: 190,
+          position: 'relative',
+          shadowColor: '#000',
+          shadowOffset: { height: 3, width: 0 },
+          shadowOpacity: 0.2,
+          shadowRadius: 5,
+          transform: [{ translateY: height * 0.05 }],
+        }}
+      >
+        <Card style={{ flex: 1, minHeight: 190, overflow: 'hidden', padding: 0 }}>
+          <ScrollView ref={scrollRef} contentContainerStyle={{ gap: 18, padding: 16, paddingBottom: 30 }} onScroll={handleScroll} scrollEventThrottle={80} showsVerticalScrollIndicator>
+            {sections[active].map(([title, body], index) => (
+              <View key={title} style={{ gap: 5 }}>
+                <Text style={[styles.cardTitle, index === 0 && { color: colors.deep }]}>{title}</Text>
+                <Text style={styles.bodyText}>{body}</Text>
+              </View>
+            ))}
+            <Text style={styles.bodySmall}>End of {active}.</Text>
+          </ScrollView>
+        </Card>
+        <View
+          pointerEvents="none"
+          style={{
+            alignItems: 'flex-end',
+            elevation: 8,
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            left: 0,
+            position: 'absolute',
+            right: 0,
+            top: -30.5 - height * 0.01,
+            zIndex: 3,
+          }}
+        >
+          <Image
+            accessibilityLabel="Cat overlay"
+            accessibilityIgnoresInvertColors
+            resizeMode="contain"
+            source={require('../../assets/Component assets/catOverlay.png')}
+            style={{ height: 48, width: 152 }}
+          />
+          <Image
+            accessibilityLabel="Dog overlay"
+            accessibilityIgnoresInvertColors
+            resizeMode="contain"
+            source={require('../../assets/Component assets/dogOverlay.png')}
+            style={{ height: 51, transform: [{ translateX: -5 }], width: 100 }}
+          />
+        </View>
+      </View>
+
+      <View accessibilityRole="checkbox" accessibilityState={{ checked }} style={{ alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 44, opacity: read.Terms && read.Privacy ? 1 : 0.55, transform: [{ translateY: -48 + height * 0.07 }] }}>
+        <View style={{ alignItems: 'center', backgroundColor: checked ? colors.brand : colors.white, borderColor: checked ? colors.deep : '#8B9099', borderRadius: 5, borderWidth: 1.5, height: 22, justifyContent: 'center', width: 22 }}>
+          {checked ? <Text style={{ color: colors.ink, fontFamily: fontFamilies.bold }}>✓</Text> : null}
+        </View>
+        <Text style={[styles.bodyText, { flex: 1 }]}>I have read and accept the Terms and Privacy Policy.</Text>
+      </View>
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: width * 0.07, justifyContent: 'space-around', marginBottom: 8, transform: [{ translateY: 10 }] }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back to onboarding" onPress={returnToOnboarding} style={[styles.backButton, { borderColor: '#FAA464', borderRadius: 22, borderWidth: 2, height: 44, transform: [{ scale: 1.265 }], width: 44 }]}>
+          <Text style={[styles.backText, { color: '#FAA464' }]}>‹</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/login')}
+          style={{
+            alignItems: 'center',
+            backgroundColor: '#FAA464',
+            borderColor: '#FAA464',
+            borderRadius: 28,
+            borderWidth: 1,
+            elevation: 4,
+            justifyContent: 'center',
+            minHeight: 56,
+            shadowColor: '#000',
+            shadowOffset: { height: 3, width: 0 },
+            shadowOpacity: 0.25,
+            shadowRadius: 3,
+            width: 158.76,
+          }}
+        >
+          <Text style={{ color: colors.white, fontFamily: fontFamilies.semibold, fontSize: 15, lineHeight: 20 }}>
+            Proceed to login
+          </Text>
+        </Pressable>
+      </View>
+    </Page>
+  );
 }

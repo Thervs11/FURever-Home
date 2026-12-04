@@ -1,2 +1,2 @@
-import RoleScreen from '../../../components/RoleScreen';
-export default function FavoritesRoute() { return <RoleScreen role="adopter" page="favorites" />; }
+import AdopterScreens from '../../../components/AdopterScreens';
+export default function FavoritesRoute() { return <AdopterScreens screen="favorites" />; }

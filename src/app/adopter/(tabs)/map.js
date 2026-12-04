@@ -1,2 +1,2 @@
-import RoleScreen from '../../../components/RoleScreen';
-export default function MapRoute() { return <RoleScreen role="adopter" page="map" />; }
+import AdopterScreens from '../../../components/AdopterScreens';
+export default function MapRoute() { return <AdopterScreens screen="map" />; }

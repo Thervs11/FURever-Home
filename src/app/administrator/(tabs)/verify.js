@@ -1,2 +1,2 @@
-import RoleScreen from '../../../components/RoleScreen';
-export default function VerifyRoute() { return <RoleScreen role="administrator" page="verify" />; }
+import AdminScreens from '../../../components/AdminScreens';
+export default function VerifyRoute() { return <AdminScreens screen="verify" />; }

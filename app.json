@@ -5,7 +5,32 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "furever-home",
-    "plugins": [["expo-router", { "root": "src/app" }], "expo-status-bar"],
+    "plugins": [
+      [
+        "expo-router",
+        {
+          "root": "src/app"
+        }
+      ],
+      "expo-status-bar",
+      "expo-font",
+      [
+        "expo-navigation-bar",
+        {
+          "hidden": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow FURever Home to access selected images for identity verification.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-video",
+      "@react-native-community/datetimepicker"
+    ],
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {

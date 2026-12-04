@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-brand: #ffa85d;
+  --color-coral: #eb7347;
+  --color-peach: #fec89a;
+  --color-sand: #fadfbb;
+  --color-cream: #f5f5dc;
+  --color-dark-background: #242321;
+  --color-dark-card: #302d2a;
+  --color-dark-input: #3b3530;
+  --color-dark-border: #51463f;
+  --color-dark-text: #f5f0e8;
+  --color-dark-muted: #c6b8aa;
+}

@@ -1,2 +1,2 @@
-import RoleScreen from '../../../components/RoleScreen';
-export default function MessagesRoute() { return <RoleScreen role="adopter" page="messages" />; }
+import AdopterScreens from '../../../components/AdopterScreens';
+export default function MessagesRoute() { return <AdopterScreens screen="messages" />; }

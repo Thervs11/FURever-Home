@@ -1,7 +1,3 @@
-import { useLocalSearchParams } from 'expo-router';
-import WorkflowPage from '../../components/WorkflowPage';
+import PetListerScreens from '../../components/PetListerScreens';
 
-export default function PetListerWorkflowRoute() {
-  const { screen } = useLocalSearchParams();
-  return <WorkflowPage role="pet-lister" screen={Array.isArray(screen) ? screen[0] : screen || 'details'} />;
-}
+export default function PetListerWorkflowRoute() { return <PetListerScreens />; }

@@ -1,2 +1,2 @@
-import RoleScreen from '../../../components/RoleScreen';
-export default function MessagesRoute() { return <RoleScreen role="pet-lister" page="messages" />; }
+import PetListerScreens from '../../../components/PetListerScreens';
+export default function MessagesRoute() { return <PetListerScreens screen="messages" />; }
