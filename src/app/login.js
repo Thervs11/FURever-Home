@@ -1,34 +1,129 @@
-import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Image, Keyboard, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Page, colors, fontFamilies } from '../components/ui';
 import SuccessNotification from '../components/SuccessNotification';
+import { getEmailAuthErrorMessage, signInWithEmail } from '../../utils/emailAuth';
+import { signInWithGoogle } from '../../utils/googleAuth';
+
+const rememberedEmailKey = 'furever-home.remembered-email';
 
 export default function LoginScreen() {
   const { height } = useWindowDimensions();
-  const [username, setUsername] = useState('');
+  const params = useLocalSearchParams();
+  const emailParam = Array.isArray(params.email) ? params.email[0] : params.email;
+  const requestedRole = Array.isArray(params.requestedRole) ? params.requestedRole[0] : params.requestedRole;
+  const [email, setEmail] = useState(emailParam || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
-  const [usernameError, setUsernameError] = useState('');
+  const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [successVisible, setSuccessVisible] = useState(false);
-  const canLogin = Boolean(username.trim() && password);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const loginAttemptInProgress = useRef(false);
+  const googleAttemptInProgress = useRef(false);
+  const passwordInputFocused = useRef(false);
+  const passwordInputRef = useRef(null);
+  const loginScrollRef = useRef(null);
+  const canLogin = Boolean(email.trim() && password);
 
-  function submit() {
-    const nextUsernameError = username.trim() ? '' : 'Username is required.';
+  useEffect(() => {
+    let isActive = true;
+    if (emailParam) return () => { isActive = false; };
+
+    AsyncStorage.getItem(rememberedEmailKey).then((savedEmail) => {
+      if (isActive && savedEmail) {
+        setEmail(savedEmail);
+        setRemember(true);
+      }
+    }).catch(() => {});
+
+    return () => { isActive = false; };
+  }, [emailParam]);
+
+  useEffect(() => {
+    const keyboardSubscription = Keyboard.addListener('keyboardDidShow', () => {
+      if (passwordInputFocused.current) {
+        requestAnimationFrame(() => {
+          const input = passwordInputRef.current;
+          const scrollView = loginScrollRef.current;
+          if (!input?.measureLayout || !scrollView) return;
+          input.measureLayout(
+            scrollView,
+            (_x, y) => scrollView.scrollTo({ y: Math.max(0, y - 120), animated: true }),
+            () => {},
+          );
+        });
+      }
+    });
+
+    return () => keyboardSubscription.remove();
+  }, []);
+
+  async function handleGoogleSignIn() {
+    if (googleAttemptInProgress.current || loginAttemptInProgress.current) return;
+
+    googleAttemptInProgress.current = true;
+    setGoogleLoading(true);
+    try {
+      const result = await signInWithGoogle();
+      if (result.type === 'success') {
+        Alert.alert('Google sign-in complete', 'Your Supabase session is ready.');
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Please try again.';
+      Alert.alert('Google sign-in failed', message);
+    } finally {
+      googleAttemptInProgress.current = false;
+      setGoogleLoading(false);
+    }
+  }
+
+  async function submit() {
+    if (loginAttemptInProgress.current || googleAttemptInProgress.current) return;
+
+    const nextEmailError = !email.trim()
+      ? 'Email is required.'
+      : /^\S+@\S+\.\S+$/.test(email.trim())
+        ? ''
+        : 'Enter a valid email address.';
     const nextPasswordError = password ? '' : 'Password is required.';
-    setUsernameError(nextUsernameError);
+    setEmailError(nextEmailError);
     setPasswordError(nextPasswordError);
-    if (nextUsernameError || nextPasswordError) {
+    if (nextEmailError || nextPasswordError) {
       return;
     }
-    // Authentication is still a prototype placeholder.
-    setSuccessVisible(true);
+
+    loginAttemptInProgress.current = true;
+    setLoginLoading(true);
+    try {
+      await signInWithEmail({ email, password });
+      try {
+        if (remember) await AsyncStorage.setItem(rememberedEmailKey, email.trim().toLowerCase());
+        else await AsyncStorage.removeItem(rememberedEmailKey);
+      } catch {
+        // Session persistence is handled by Supabase; remembering the email is optional.
+      }
+
+      if (requestedRole === 'pet-lister') {
+        router.replace({ pathname: '/verification', params: { role: 'pet-lister' } });
+      } else {
+        setSuccessVisible(true);
+      }
+    } catch (error) {
+      Alert.alert('Login failed', getEmailAuthErrorMessage(error));
+    } finally {
+      loginAttemptInProgress.current = false;
+      setLoginLoading(false);
+    }
   }
 
   return (
     <Page
+      scrollRef={loginScrollRef}
       style={{ backgroundColor: '#F2F2F2' }}
       contentStyle={{ paddingTop: 0, paddingBottom: 20, rowGap: 12 }}
     >
@@ -59,18 +154,19 @@ export default function LoginScreen() {
         />
         <View style={{ gap: 4 }}>
           <TextInput
-            accessibilityLabel="Username"
+            accessibilityLabel="Email"
             autoCapitalize="none"
-            autoComplete="username"
+            autoComplete="email"
             autoCorrect={false}
-            onChangeText={(value) => { setUsername(value); setUsernameError(''); }}
-            placeholder="Username"
+            keyboardType="email-address"
+            onChangeText={(value) => { setEmail(value); setEmailError(''); }}
+            placeholder="Email"
             placeholderTextColor="#222222"
             returnKeyType="next"
-            style={[inputStyle, usernameError ? { borderColor: colors.danger, borderWidth: 1.5 } : null]}
-            value={username}
+            style={[inputStyle, emailError ? { borderColor: colors.danger, borderWidth: 1.5 } : null]}
+            value={email}
           />
-          {usernameError ? <Text accessibilityRole="alert" style={fieldErrorStyle}>{usernameError}</Text> : null}
+          {emailError ? <Text accessibilityRole="alert" style={fieldErrorStyle}>{emailError}</Text> : null}
         </View>
         <View style={{ position: 'relative' }}>
           <View style={{ gap: 4 }}>
@@ -78,7 +174,10 @@ export default function LoginScreen() {
               accessibilityLabel="Password"
               autoCapitalize="none"
               autoComplete="current-password"
+              ref={passwordInputRef}
               onChangeText={(value) => { setPassword(value); setPasswordError(''); }}
+              onFocus={() => { passwordInputFocused.current = true; }}
+              onBlur={() => { passwordInputFocused.current = false; }}
               placeholder="Password"
               placeholderTextColor="#222222"
               returnKeyType="done"
@@ -107,7 +206,12 @@ export default function LoginScreen() {
         <Pressable
           accessibilityRole="checkbox"
           accessibilityState={{ checked: remember }}
-          onPress={() => setRemember((value) => !value)}
+          onPress={() => {
+            const nextRemember = !remember;
+            setRemember(nextRemember);
+            if (!nextRemember) AsyncStorage.removeItem(rememberedEmailKey).catch(() => {});
+            else if (email.trim()) AsyncStorage.setItem(rememberedEmailKey, email.trim().toLowerCase()).catch(() => {});
+          }}
           style={{ alignItems: 'center', flexDirection: 'row', gap: 8, minHeight: 44 }}
         >
           <View style={{ alignItems: 'center', borderColor: '#FF7043', borderRadius: 14, borderWidth: 2, height: 28, justifyContent: 'center', width: 28 }}>
@@ -121,8 +225,8 @@ export default function LoginScreen() {
       </View>
 
       <View style={{ alignItems: 'center', gap: 16, marginTop: 4, transform: [{ translateY: height * 0.05 }] }}>
-        <Pressable accessibilityRole="button" accessibilityHint="Enter your username and password to enable Login." onPress={submit} style={[primaryButtonStyle, !canLogin && disabledLoginButtonStyle]}>
-          <Text style={[primaryButtonText, !canLogin && disabledLoginButtonTextStyle]}>Login</Text>
+        <Pressable accessibilityRole="button" accessibilityHint="Enter your email and password to enable Login." accessibilityState={{ disabled: loginLoading || googleLoading, busy: loginLoading }} disabled={loginLoading || googleLoading} onPress={submit} style={[primaryButtonStyle, !canLogin && disabledLoginButtonStyle]}>
+          <Text style={[primaryButtonText, !canLogin && disabledLoginButtonTextStyle]}>{loginLoading ? 'Logging in…' : 'Login'}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={() => router.push('/signup')} style={secondaryButtonStyle}>
           <Text style={secondaryButtonText}>Sign in</Text>
@@ -136,8 +240,8 @@ export default function LoginScreen() {
       </View>
 
       <View accessibilityLabel="Google sign-in option" style={{ alignItems: 'center', flexDirection: 'row', gap: 20, justifyContent: 'center', transform: [{ translateY: height * 0.12 }] }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" onPress={() => router.replace('/adopter')} style={{ alignItems: 'center', borderColor: '#FAA464', borderRadius: 18, borderWidth: 2, height: 36, justifyContent: 'center', width: 36 }}>
-          <Text style={{ color: '#FAA464', fontFamily: fontFamilies.bold, fontSize: 30, lineHeight: 32, transform: [{ scale: 1.03 }] }}>G</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{ disabled: googleLoading || loginLoading, busy: googleLoading }} disabled={googleLoading || loginLoading} onPress={handleGoogleSignIn} style={{ alignItems: 'center', borderColor: '#FAA464', borderRadius: 18, borderWidth: 2, height: 36, justifyContent: 'center', width: 36 }}>
+          {googleLoading ? <ActivityIndicator color="#FAA464" size="small" /> : <Text style={{ color: '#FAA464', fontFamily: fontFamilies.bold, fontSize: 30, lineHeight: 32, transform: [{ scale: 1.03 }] }}>G</Text>}
         </Pressable>
       </View>
       <SuccessNotification visible={successVisible} title="Login" onClose={() => setSuccessVisible(false)} onGoHome={() => router.replace('/adopter')} />

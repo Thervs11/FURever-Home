@@ -3,9 +3,11 @@ import { Image, Modal, Platform, Pressable, Text, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { router } from 'expo-router';
 import { useAgreement } from '../context/AgreementContext';
+import { barangaysByMunicipality, caviteMunicipalities } from '../data/caviteLocations';
 import { BrandLogo, Button, Card, Field, Heading, Page, TopBar, colors, fontFamilies, styles } from './ui';
 import SignupDropdownField from './SignupDropdownField';
 import SuccessNotification from './SuccessNotification';
+import { getEmailAuthErrorMessage, signUpWithEmail } from '../../utils/emailAuth';
 
 const emptyProfile = {
   firstName: '',
@@ -23,13 +25,6 @@ const emptyProfile = {
   password: '',
   confirmPassword: '',
 };
-
-const caviteMunicipalities = [
-  'Alfonso', 'Amadeo', 'Bacoor', 'Carmona', 'Cavite City', 'Dasmariñas',
-  'General Emilio Aguinaldo', 'General Mariano Alvarez', 'General Trias',
-  'Imus', 'Indang', 'Kawit', 'Magallanes', 'Maragondon', 'Mendez', 'Naic',
-  'Noveleta', 'Rosario', 'Silang', 'Tagaytay', 'Tanza', 'Ternate', 'Trece Martires',
-];
 
 const zipCodeByMunicipality = {
   Alfonso: '4123',
@@ -58,32 +53,6 @@ const zipCodeByMunicipality = {
 };
 
 const signupRequiredFields = ['firstName', 'lastName', 'birthday', 'email', 'contactNumber', 'municipality', 'barangay', 'password', 'confirmPassword'];
-
-const barangaysByMunicipality = {
-  Alfonso: ['Amuyong', 'Luksuhin', 'Marahan I', 'Pajo'],
-  Amadeo: ['Barangay 1', 'Banaybanay', 'Dagatan', 'Poblacion'],
-  Bacoor: ['Molino III', 'Molino IV', 'Queens Row Central', 'Talaba VII'],
-  Carmona: ['Lantic', 'Maduya', 'Mabuhay', 'Poblacion 1'],
-  'Cavite City': ['Caridad', 'San Antonio', 'San Roque', 'Barangay 1'],
-  'Dasmariñas': ['Dasmariñas Bagong Bayan', 'Paliparan I', 'Salitran', 'Zone I'],
-  'General Emilio Aguinaldo': ['Lumipa', 'Poblacion I', 'Poblacion II', 'Taywanak Ibaba'],
-  'General Mariano Alvarez': ['Poblacion 1', 'San Gabriel', 'San Jose', 'Seoul'],
-  'General Trias': ['Manggahan', 'San Francisco', 'Santiago', 'Tejero'],
-  Imus: ['Alapan I-A', 'Anabu I-A', 'Buhay na Tubig', 'Malagasang I-A'],
-  Indang: ['Kaytapos', 'Lumampong Halayhay', 'Poblacion I', 'Tambo Balagbag'],
-  Kawit: ['Binakayan-Aplaya', 'Gahak', 'Poblacion', 'Wakas I'],
-  Magallanes: ['Pacheco', 'Ramirez', 'Tua', 'Urdaneta'],
-  Maragondon: ['Bucal I', 'Caingin', 'Layong Mabilog', 'Poblacion I'],
-  Mendez: ['Anuling Lejos I', 'Asis I', 'Poblacion I', 'Palocpoc I'],
-  Naic: ['Bucana Malaki', 'Halang', 'Labac', 'Poblacion'],
-  Noveleta: ['Magdiwang', 'San Antonio', 'San Rafael I', 'Poblacion'],
-  Rosario: ['Bagbag I', 'Kanluran', 'Ligtong I', 'Wawa II'],
-  Silang: ['Biga I', 'Lalaan I', 'Poblacion I', 'Sabutan'],
-  Tagaytay: ['Kaybagal North', 'Kaybagal South', 'Maharlika East', 'Silang Junction North'],
-  Tanza: ['Amaya I', 'Bagtas', 'Sahud Ulan', 'Tanza'],
-  Ternate: ['Bucana', 'Poblacion I', 'San Jose', 'San Juan I'],
-  'Trece Martires': ['Aguado', 'Cabezas', 'Cabuco', 'San Agustin'],
-};
 
 function formatBirthday(date) {
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -116,12 +85,14 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
   const [fields, setFields] = useState(emptyProfile);
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [successVisible, setSuccessVisible] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
   const [birthdayPickerVisible, setBirthdayPickerVisible] = useState(false);
   const [pendingBirthday, setPendingBirthday] = useState(new Date(2000, 0, 1));
   const pageScrollRef = useRef(null);
+  const submitInProgress = useRef(false);
   const fieldRefs = useRef(/** @type {Record<string, any>} */ ({}));
   const agreement = useAgreement();
   const hasAccepted = agreement.accepted;
@@ -198,7 +169,9 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
     else router.push('/terms');
   }
 
-  function submit() {
+  async function submit() {
+    if (submitInProgress.current) return;
+
     setError('');
     const required = ['firstName', 'lastName', 'birthday', 'contactNumber', 'municipality', 'barangay'];
     if (!googleProfile) required.push('email', 'password', 'confirmPassword');
@@ -236,11 +209,41 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
     }
 
     const roleValue = role === 'Pet Lister' ? 'pet-lister' : 'adopter';
-    agreement.setAccepted(false);
     if (googleProfile) {
+      agreement.setAccepted(false);
       router.replace({ pathname: '/verification', params: { role: roleValue } });
-    } else {
-      setSuccessVisible(true);
+      return;
+    }
+
+    submitInProgress.current = true;
+    setSubmitting(true);
+    const middleInitial = fields.middleInitial.trim().replace(/\.$/, '');
+    const profile = {
+      full_name: [fields.firstName.trim(), middleInitial ? `${middleInitial}.` : '', fields.lastName.trim()].filter(Boolean).join(' '),
+      phone: fields.contactNumber.trim(),
+      municipality: fields.municipality.trim(),
+      barangay: fields.barangay.trim(),
+      house: fields.houseBuildingNumber.trim() || null,
+      street: fields.streetName.trim() || null,
+      subdivision: fields.subdivisionVillage.trim() || null,
+      zipcode: fields.zipCode.trim() || null,
+    };
+
+    try {
+      const result = await signUpWithEmail({ email: fields.email, password: fields.password, profile });
+      agreement.setAccepted(false);
+      if (result.needsEmailConfirmation) {
+        router.replace({ pathname: '/verify-email', params: { email: fields.email.trim(), role: roleValue } });
+      } else if (roleValue === 'pet-lister') {
+        router.replace({ pathname: '/verification', params: { role: roleValue } });
+      } else {
+        setSuccessVisible(true);
+      }
+    } catch (signupError) {
+      setError(getEmailAuthErrorMessage(signupError));
+    } finally {
+      submitInProgress.current = false;
+      setSubmitting(false);
     }
   }
 
@@ -264,7 +267,7 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
           <Field autoCapitalize="words" label="Last name" placeholder="Last name" value={fields.lastName} onChangeText={(value) => updateField('lastName', value)} />
           <Field label="Birthday" placeholder="MM / DD / YYYY" value={fields.birthday} onChangeText={(value) => updateField('birthday', value)} />
           <Field autoComplete="tel" keyboardType="phone-pad" label="Contact number" placeholder="Contact number" value={fields.contactNumber} onChangeText={(value) => updateField('contactNumber', value)} />
-          <Field autoCapitalize="words" label="Municipality (Cavite)" placeholder="Select municipality" value={fields.municipality} onChangeText={(value) => updateField('municipality', value)} />
+          <Field autoCapitalize="words" label="City/Municipality (Cavite)" placeholder="Select municipality" value={fields.municipality} onChangeText={(value) => updateField('municipality', value)} />
           <Field autoCapitalize="words" label="Barangay" placeholder="Select barangay" value={fields.barangay} onChangeText={(value) => updateField('barangay', value)} />
         </Card>
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: hasAccepted }} onPress={handleTerms} style={{ alignItems: 'flex-start', flexDirection: 'row', gap: 10, minHeight: 48, paddingVertical: 8 }}>
@@ -341,7 +344,7 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
             <Field inputStyle={inputStyleFor('contactNumber')} autoComplete="tel" keyboardType="phone-pad" label="Contact number" placeholder="Contact number" value={fields.contactNumber} onChangeText={(value) => updateField('contactNumber', value)} />
           </View>
           <View collapsable={false} ref={(node) => { fieldRefs.current.municipality = node; }}>
-            <SignupDropdownField inputStyle={inputStyleFor('municipality')} label="Municipality (Cavite)" placeholder="Select municipality" value={fields.municipality} options={caviteMunicipalities} onSelect={selectMunicipality} />
+            <SignupDropdownField inputStyle={inputStyleFor('municipality')} label="City/Municipality (Cavite)" placeholder="Select municipality" value={fields.municipality} options={caviteMunicipalities} onSelect={selectMunicipality} />
           </View>
           <View collapsable={false} ref={(node) => { fieldRefs.current.barangay = node; }}>
             <SignupDropdownField inputStyle={inputStyleFor('barangay')} label="Barangay" placeholder={fields.municipality ? 'Select barangay' : 'Select a municipality first'} value={fields.barangay} options={barangaysByMunicipality[fields.municipality] || []} onSelect={selectBarangay} disabled={!fields.municipality} allowCustom />
@@ -360,8 +363,8 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
           </View>
           {error ? <Text accessibilityRole="alert" style={{ color: colors.danger, fontFamily: fontFamilies.regular, fontSize: 12 }}>{error}</Text> : null}
           <View style={{ alignItems: 'center', marginTop: 17 }}>
-            <Pressable accessibilityRole="button" accessibilityHint={canSubmit ? 'Submit your signup details.' : 'Tap to find the required fields that are missing.'} onPress={submit} style={{ alignItems: 'center', backgroundColor: canSubmit ? '#FAA464' : '#D0D0D0', borderColor: canSubmit ? '#FAA464' : '#D0D0D0', borderRadius: 28, borderWidth: 1, elevation: canSubmit ? 3 : 0, height: 50, justifyContent: 'center', shadowColor: '#000000', shadowOffset: { height: 2, width: 0 }, shadowOpacity: canSubmit ? 0.18 : 0, shadowRadius: 3, width: 170 }}>
-              <Text style={{ color: canSubmit ? '#FFFFFF' : '#666666', fontFamily: fontFamilies.semibold, fontSize: 18 }}>Sign Up</Text>
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: submitting, busy: submitting }} accessibilityHint={canSubmit ? 'Submit your signup details.' : 'Tap to find the required fields that are missing.'} disabled={submitting} onPress={submit} style={{ alignItems: 'center', backgroundColor: canSubmit ? '#FAA464' : '#D0D0D0', borderColor: canSubmit ? '#FAA464' : '#D0D0D0', borderRadius: 28, borderWidth: 1, elevation: canSubmit ? 3 : 0, height: 50, justifyContent: 'center', shadowColor: '#000000', shadowOffset: { height: 2, width: 0 }, shadowOpacity: canSubmit ? 0.18 : 0, shadowRadius: 3, width: 170 }}>
+              <Text style={{ color: canSubmit ? '#FFFFFF' : '#666666', fontFamily: fontFamilies.semibold, fontSize: 18 }}>{submitting ? 'Creating account…' : 'Sign Up'}</Text>
             </Pressable>
           </View>
         </Card>
@@ -370,7 +373,7 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
         visible={successVisible}
         title="Sign in"
         onClose={() => setSuccessVisible(false)}
-        onGoHome={() => router.replace(role === 'Pet Lister' ? '/pet-lister' : '/adopter')}
+        onGoHome={() => router.replace('/adopter')}
       />
       {Platform.OS === 'ios' ? (
         <Modal animationType="slide" onRequestClose={() => setBirthdayPickerVisible(false)} transparent visible={birthdayPickerVisible}>
