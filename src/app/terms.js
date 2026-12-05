@@ -141,19 +141,21 @@ export default function TermsScreen() {
         </Pressable>
         <Pressable
           accessibilityRole="button"
+          accessibilityState={{ disabled: !checked }}
           onPress={() => router.push('/login')}
+          disabled={!checked}
           style={{
             alignItems: 'center',
-            backgroundColor: '#FAA464',
-            borderColor: '#FAA464',
+            backgroundColor: checked ? '#FAA464' : '#BDBDBD',
+            borderColor: checked ? '#FAA464' : '#BDBDBD',
             borderRadius: 28,
             borderWidth: 1,
-            elevation: 4,
+            elevation: checked ? 4 : 0,
             justifyContent: 'center',
             minHeight: 56,
             shadowColor: '#000',
             shadowOffset: { height: 3, width: 0 },
-            shadowOpacity: 0.25,
+            shadowOpacity: checked ? 0.25 : 0,
             shadowRadius: 3,
             width: 158.76,
           }}

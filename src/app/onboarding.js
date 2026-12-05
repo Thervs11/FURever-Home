@@ -74,7 +74,7 @@ export default function OnboardingScreen() {
         <Button
           label="Skip"
           variant="text"
-          onPress={() => router.replace("/welcome")}
+          onPress={() => router.replace("/terms")}
           style={{ minHeight: 44 }}
         />
       </View>

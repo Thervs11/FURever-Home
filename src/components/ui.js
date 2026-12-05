@@ -57,11 +57,11 @@ export function DecorImage({ source, style, label = '' }) {
   return <Image accessibilityLabel={label || undefined} accessible={Boolean(label)} pointerEvents="none" resizeMode="contain" source={source} style={style} />;
 }
 
-/** @param {{ children: any, scroll?: boolean, style?: any, contentStyle?: any }} props */
-export function Page({ children, scroll = true, style, contentStyle }) {
+/** @param {{ children: any, scroll?: boolean, scrollRef?: any, style?: any, contentStyle?: any }} props */
+export function Page({ children, scroll = true, scrollRef, style, contentStyle }) {
   const content = <View style={[styles.content, contentStyle]}>{children}</View>;
   return <SafeAreaView className="flex-1 bg-surface" edges={['top', 'bottom']} style={[styles.page, style]}>
-    {scroll ? <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">{content}</ScrollView> : <View className="flex-1" style={[styles.content, contentStyle]}>{children}</View>}
+    {scroll ? <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">{content}</ScrollView> : <View className="flex-1" style={[styles.content, contentStyle]}>{children}</View>}
   </SafeAreaView>;
 }
 
@@ -118,12 +118,13 @@ export function Button({ label, onPress, variant = 'primary', disabled = false, 
   );
 }
 
-/** @param {{ label?: string, placeholder: string, value?: string, onChangeText?: (value: string) => void, secureTextEntry?: boolean, multiline?: boolean, editable?: boolean, autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters', autoComplete?: any, keyboardType?: any, returnKeyType?: any, error?: string, inputStyle?: any }} props */
-export function Field({ label, placeholder, value, onChangeText, secureTextEntry, multiline = false, editable = true, autoCapitalize, autoComplete, keyboardType, returnKeyType, error, inputStyle }) {
+/** @param {{ label?: string, labelRight?: any, rightAccessory?: any, placeholder: string, value?: string, onChangeText?: (value: string) => void, secureTextEntry?: boolean, multiline?: boolean, editable?: boolean, autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters', autoComplete?: any, importantForAutofill?: any, keyboardType?: any, returnKeyType?: any, error?: string, inputStyle?: any }} props */
+export function Field({ label, labelRight, rightAccessory, placeholder, value, onChangeText, secureTextEntry, multiline = false, editable = true, autoCapitalize, autoComplete, importantForAutofill, keyboardType, returnKeyType, error, inputStyle }) {
+  const input = <TextInput accessibilityLabel={label || placeholder} autoCapitalize={autoCapitalize} autoComplete={autoComplete} importantForAutofill={importantForAutofill} editable={editable} keyboardType={keyboardType} placeholder={placeholder} placeholderTextColor="#858B94" returnKeyType={returnKeyType} value={value} onChangeText={onChangeText} secureTextEntry={secureTextEntry} multiline={multiline} textAlignVertical={multiline ? 'top' : 'center'} style={rightAccessory ? { color: colors.ink, flex: 1, fontFamily: fontFamilies.regular, fontSize: inputStyle?.fontSize || styles.field.fontSize, minHeight: 34, paddingHorizontal: 0 } : [styles.field, inputStyle, multiline && styles.multilineField, !editable && styles.readonlyField, error && { borderColor: colors.danger }]} />;
   return (
     <View className="gap-y-2" style={styles.fieldWrap}>
-      {label ? <Text style={styles.fieldLabel}>{label}</Text> : null}
-      <TextInput accessibilityLabel={label || placeholder} autoCapitalize={autoCapitalize} autoComplete={autoComplete} editable={editable} keyboardType={keyboardType} placeholder={placeholder} placeholderTextColor="#858B94" returnKeyType={returnKeyType} value={value} onChangeText={onChangeText} secureTextEntry={secureTextEntry} multiline={multiline} textAlignVertical={multiline ? 'top' : 'center'} style={[styles.field, inputStyle, multiline && styles.multilineField, !editable && styles.readonlyField, error && { borderColor: colors.danger }]} />
+      {label ? (labelRight ? <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}><Text style={styles.fieldLabel}>{label}</Text>{labelRight}</View> : <Text style={styles.fieldLabel}>{label}</Text>) : null}
+      {rightAccessory ? <View style={[styles.field, inputStyle, { alignItems: 'center', flexDirection: 'row', paddingRight: 7 }, !editable && styles.readonlyField, error && { borderColor: colors.danger }]}>{input}{rightAccessory}</View> : input}
       {error ? <Text style={{ color: colors.danger, fontFamily: fontFamilies.regular, fontSize: 12 }}>{error}</Text> : null}
     </View>
   );

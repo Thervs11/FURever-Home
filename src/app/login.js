@@ -2,27 +2,29 @@ import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Page, colors, fontFamilies } from '../components/ui';
+import SuccessNotification from '../components/SuccessNotification';
 
 export default function LoginScreen() {
   const { height } = useWindowDimensions();
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
-  const [error, setError] = useState('');
+  const [usernameError, setUsernameError] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [successVisible, setSuccessVisible] = useState(false);
+  const canLogin = Boolean(username.trim() && password);
 
   function submit() {
-    if (!email.trim() || !/^\S+@\S+\.\S+$/.test(email.trim())) {
-      setError('Enter a valid email address.');
+    const nextUsernameError = username.trim() ? '' : 'Username is required.';
+    const nextPasswordError = password ? '' : 'Password is required.';
+    setUsernameError(nextUsernameError);
+    setPasswordError(nextPasswordError);
+    if (nextUsernameError || nextPasswordError) {
       return;
     }
-    if (!password) {
-      setError('Password is required.');
-      return;
-    }
-    setError('');
     // Authentication is still a prototype placeholder.
-    router.replace('/adopter');
+    setSuccessVisible(true);
   }
 
   return (
@@ -55,31 +57,37 @@ export default function LoginScreen() {
           source={require('../../assets/Component assets/catOverlay.png')}
           style={{ height: 98, left: '50%', position: 'absolute', top: -84, transform: [{ translateX: -155 }], width: 310, zIndex: 2 }}
         />
-        <TextInput
-          accessibilityLabel="User Name"
-          autoCapitalize="none"
-          autoComplete="email"
-          keyboardType="email-address"
-          onChangeText={setEmail}
-          placeholder="User Name"
-          placeholderTextColor="#222222"
-          returnKeyType="next"
-          style={inputStyle}
-          value={email}
-        />
-        <View style={{ position: 'relative' }}>
+        <View style={{ gap: 4 }}>
           <TextInput
-            accessibilityLabel="Password"
+            accessibilityLabel="Username"
             autoCapitalize="none"
-            autoComplete="current-password"
-            onChangeText={setPassword}
-            placeholder="Password"
+            autoComplete="username"
+            autoCorrect={false}
+            onChangeText={(value) => { setUsername(value); setUsernameError(''); }}
+            placeholder="Username"
             placeholderTextColor="#222222"
-            returnKeyType="done"
-            secureTextEntry={!showPassword}
-            style={[inputStyle, { paddingRight: 58 }]}
-            value={password}
+            returnKeyType="next"
+            style={[inputStyle, usernameError ? { borderColor: colors.danger, borderWidth: 1.5 } : null]}
+            value={username}
           />
+          {usernameError ? <Text accessibilityRole="alert" style={fieldErrorStyle}>{usernameError}</Text> : null}
+        </View>
+        <View style={{ position: 'relative' }}>
+          <View style={{ gap: 4 }}>
+            <TextInput
+              accessibilityLabel="Password"
+              autoCapitalize="none"
+              autoComplete="current-password"
+              onChangeText={(value) => { setPassword(value); setPasswordError(''); }}
+              placeholder="Password"
+              placeholderTextColor="#222222"
+              returnKeyType="done"
+              secureTextEntry={!showPassword}
+              style={[inputStyle, { paddingRight: 58 }, passwordError ? { borderColor: colors.danger, borderWidth: 1.5 } : null]}
+              value={password}
+            />
+            {passwordError ? <Text accessibilityRole="alert" style={fieldErrorStyle}>{passwordError}</Text> : null}
+          </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
@@ -112,11 +120,9 @@ export default function LoginScreen() {
         </Pressable>
       </View>
 
-      {error ? <Text accessibilityRole="alert" style={{ color: colors.danger, fontFamily: fontFamilies.regular, fontSize: 12, textAlign: 'center', transform: [{ translateY: height * 0.06 }] }}>{error}</Text> : null}
-
       <View style={{ alignItems: 'center', gap: 16, marginTop: 4, transform: [{ translateY: height * 0.05 }] }}>
-        <Pressable accessibilityRole="button" onPress={submit} style={primaryButtonStyle}>
-          <Text style={primaryButtonText}>Login</Text>
+        <Pressable accessibilityRole="button" accessibilityHint="Enter your username and password to enable Login." onPress={submit} style={[primaryButtonStyle, !canLogin && disabledLoginButtonStyle]}>
+          <Text style={[primaryButtonText, !canLogin && disabledLoginButtonTextStyle]}>Login</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={() => router.push('/signup')} style={secondaryButtonStyle}>
           <Text style={secondaryButtonText}>Sign in</Text>
@@ -134,6 +140,7 @@ export default function LoginScreen() {
           <Text style={{ color: '#FAA464', fontFamily: fontFamilies.bold, fontSize: 30, lineHeight: 32, transform: [{ scale: 1.03 }] }}>G</Text>
         </Pressable>
       </View>
+      <SuccessNotification visible={successVisible} title="Login" onClose={() => setSuccessVisible(false)} onGoHome={() => router.replace('/adopter')} />
     </Page>
   );
 }
@@ -175,6 +182,23 @@ const primaryButtonText = {
   color: colors.white,
   fontFamily: fontFamilies.semibold,
   fontSize: 18,
+};
+
+const disabledLoginButtonStyle = {
+  backgroundColor: '#BDBDBD',
+  elevation: 0,
+  shadowOpacity: 0,
+};
+
+const disabledLoginButtonTextStyle = {
+  color: '#F5F5F5',
+};
+
+const fieldErrorStyle = {
+  color: colors.danger,
+  fontFamily: fontFamilies.regular,
+  fontSize: 11,
+  marginLeft: 22,
 };
 
 const secondaryButtonStyle = StyleSheet.create({
