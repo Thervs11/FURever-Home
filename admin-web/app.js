@@ -1,4 +1,9 @@
 import { loadOverviewData } from './src/overview-data.js';
+import { renderOverviewMetric } from './src/overview-view.js';
+import { loadAdminUsers, USER_PAGE_SIZE } from './src/users-data.js';
+import { renderUserDetails, renderUsersTable } from './src/users-view.js';
+import { loadPendingVerifications } from './src/verification-data.js';
+import { renderVerificationQueue, renderVerificationReview, verificationReviewHash, verificationStatus } from './src/verification-view.js';
 import { supabase } from './src/lib/supabase.js';
 
 let page = 'overview';
@@ -12,11 +17,19 @@ const emptyOverviewData = () => ({
   approvedListings: { state: 'loading' },
   totalReports: { state: 'loading' },
   recentActivity: { state: 'loading' },
-  totalUsers: { state: 'unavailable', message: 'Profile access is limited to your own row by current RLS.' },
+  totalUsers: { state: 'loading' },
 });
 let overviewData = emptyOverviewData();
 let overviewRequest = 0;
 let overviewPromise = null;
+const usersQuery = { search: '', role: '', limit: USER_PAGE_SIZE, offset: 0 };
+let usersData = { state: 'loading', users: [], totalCount: null, limit: USER_PAGE_SIZE, offset: 0 };
+let usersRequest = 0;
+let usersSearchTimer;
+let selectedUser = null;
+let verificationData = { state: 'loading', requests: [], applicantError: null };
+let verificationRequest = 0;
+let selectedVerificationId = null;
 
 const modules = [
   { id: 'adoptions', icon: '▤', title: 'Adoption monitoring', description: 'Live adoption records are not connected.' },
@@ -47,11 +60,16 @@ function go(next, preserveHash = false) {
   if (!preserveHash) history.replaceState(null, '', `#${next}`);
   render();
   if (next === 'overview') void refreshOverview();
+  if (next === 'users') void refreshUsers();
+  if (next === 'verification') void refreshVerifications();
   document.getElementById('sidebar').classList.remove('open');
   window.scrollTo(0, 0);
 }
 
 function liveMetric(label, result, caption, icon) {
+  if (label === 'Total users') {
+    return renderOverviewMetric(label, overviewData.totalUsers, 'Current total', icon, { retry: true });
+  }
   const value = result.state === 'success' ? result.count : result.state === 'loading' ? '…' : '—';
   const note = result.state === 'error' ? result.message : result.state === 'loading' ? 'Loading from Supabase…' : caption;
   return `<article class="metric-card"><div class="metric-top"><span>${safe(label)}</span><span class="metric-icon">${icon}</span></div><div class="metric-number">${safe(value)}</div><div class="metric-caption" data-state="${safe(result.state)}">${safe(note)}</div></article>`;
@@ -89,7 +107,7 @@ function refreshOverview({ force = false } = {}) {
   render();
   overviewPromise = loadOverviewData(supabase).then((data) => {
     if (version !== overviewRequest) return;
-    overviewData = { ...data, totalUsers: { state: 'unavailable', message: 'Profile access is limited to your own row by current RLS.' } };
+    overviewData = data;
     if (verificationCount) {
       verificationCount.hidden = data.pendingVerifications.state !== 'success';
       verificationCount.textContent = data.pendingVerifications.state === 'success' ? String(data.pendingVerifications.count) : '';
@@ -98,7 +116,7 @@ function refreshOverview({ force = false } = {}) {
   }).catch(() => {
     if (version !== overviewRequest) return;
     const failure = { state: 'error', message: 'Could not load this Overview section. Retry in a moment.' };
-    overviewData = { pendingVerifications: failure, pendingListings: failure, approvedListings: failure, totalReports: failure, recentActivity: failure, totalUsers: { state: 'unavailable' } };
+    overviewData = { pendingVerifications: failure, pendingListings: failure, approvedListings: failure, totalReports: failure, recentActivity: failure, totalUsers: failure };
     if (page === 'overview') render();
   }).finally(() => {
     if (version === overviewRequest) overviewPromise = null;
@@ -111,6 +129,16 @@ window.addEventListener('admin-session-ended', () => {
   overviewRequest += 1;
   overviewPromise = null;
   overviewData = emptyOverviewData();
+  usersRequest += 1;
+  verificationRequest += 1;
+  clearTimeout(usersSearchTimer);
+  usersData = { state: 'loading', users: [], totalCount: null, limit: USER_PAGE_SIZE, offset: 0 };
+  verificationData = { state: 'loading', requests: [], applicantError: null };
+  selectedVerificationId = null;
+  usersQuery.search = '';
+  usersQuery.role = '';
+  usersQuery.offset = 0;
+  selectedUser = null;
 });
 
 function emptyModuleMessage(message, detail = 'Live Supabase integration is pending for this module.') {
@@ -123,19 +151,32 @@ function emptyTablePage(title, kicker, explanation, columns, emptyMessage) {
 }
 
 function usersPage() {
-  return emptyTablePage('User management', 'PEOPLE', 'Live User Management integration is pending.', ['USER', 'ROLE', 'ACCOUNT', 'ID VERIFICATION', 'JOINED'], 'No user records are currently displayed.');
+  return `${heading('PEOPLE', 'User management', 'Search the live account directory and review assigned roles.')}${renderUsersTable(usersData, usersQuery)}`;
 }
 
 function userDetailPage() {
-  return `${heading('PEOPLE', 'User details', 'No user record is selected.')}${emptyModuleMessage('No user details are displayed. Live User Management integration is pending.')}`;
+  const selectedId = decodeURIComponent(location.hash.split(':')[1] || '');
+  const user = selectedUser || usersData.users?.find((item) => item.user_id === selectedId);
+  return `${heading('PEOPLE', safe(user?.full_name || 'User details'), 'Account information available from the user directory.', '<button class="button button-outline" data-go="users">← Back to users</button>')}${renderUserDetails(user)}`;
 }
 
 function verificationPage() {
-  return emptyTablePage('ID verification queue', 'TRUST & SAFETY', 'Live verification management integration is pending.', ['APPLICANT', 'ACCOUNT TYPE', 'SUBMITTED', 'VERIFICATION STATUS'], 'No verification requests are currently displayed.');
+  return `${heading('TRUST & SAFETY', 'ID verification queue', 'Pending requests submitted by adopters and pet listers.')}${renderVerificationQueue(verificationData)}`;
 }
 
 function verificationReviewPage() {
-  return `${heading('TRUST & SAFETY', 'Verification review', 'No verification request is selected.')}${emptyModuleMessage('Live verification review is pending. Identity documents are not loaded.')}`;
+  return `${heading('TRUST & SAFETY', 'Verification review', selectedVerificationId ? 'Selected pending verification request.' : 'No verification request is selected.', '<button class="button button-outline" data-go="verification">Back to queue</button>')}${renderVerificationReview(selectedVerificationId)}`;
+}
+
+async function refreshVerifications() {
+  if (page !== 'verification') return;
+  const version = ++verificationRequest;
+  verificationData = { state: 'loading', requests: [], applicantError: null };
+  render();
+  const result = await loadPendingVerifications(supabase);
+  if (version !== verificationRequest || page !== 'verification') return;
+  verificationData = result;
+  render();
 }
 
 function listingsPage() {
@@ -171,14 +212,30 @@ function render() {
   modules.forEach(({ id, title }) => { labels[id] = title; });
   const current = page.split(':')[0];
   const onOverview = current === 'overview';
+  const onUsers = current === 'users' || current === 'user-detail';
+  const onVerificationQueue = current === 'verification';
+  const queueStatus = verificationStatus(verificationData);
   const dataLabel = document.getElementById('workspace-data-label');
   const banner = document.getElementById('prototype-banner-copy');
   const footerLabel = document.getElementById('footer-data-label');
-  if (dataLabel) dataLabel.innerHTML = `<i></i> ${onOverview ? 'Live Overview' : 'Not connected'}`;
+  if (dataLabel) {
+    const label = onOverview ? 'Live Overview' : onUsers ? 'Live User Directory' : onVerificationQueue ? queueStatus.label : current === 'verification-review' ? 'Review' : 'Not connected';
+    dataLabel.innerHTML = `<i></i> ${label}`;
+    if (onVerificationQueue) dataLabel.dataset.state = queueStatus.state;
+    else delete dataLabel.dataset.state;
+  }
   if (banner) banner.innerHTML = onOverview
     ? '<strong>Live Overview</strong> · Counts and audit activity use the existing Admin RLS access. Other modules are not connected; identity documents are not loaded.'
     : '<strong>Live integration pending</strong> · This module does not currently display Supabase records.';
   if (footerLabel) footerLabel.textContent = onOverview ? 'Overview counts and audit activity are live where permitted' : 'No live data is displayed for this module';
+  if (onUsers) {
+    if (banner) banner.innerHTML = '<strong>Live User Directory</strong> · Directory fields come from the protected Admin RPC. Private documents are not loaded.';
+    if (footerLabel) footerLabel.textContent = 'User directory fields are returned by the protected Admin RPC';
+  }
+  if (current === 'verification' || current === 'verification-review') {
+    if (banner) banner.innerHTML = '<strong>Live verification queue</strong> · Pending request metadata and applicant directory fields use Admin-authorized Supabase access. Identity documents are not loaded.';
+    if (footerLabel) footerLabel.textContent = 'Pending verification request metadata only; no identity documents are loaded';
+  }
   document.getElementById('crumb-current').textContent = labels[current] || 'Admin';
   document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.page === current || (current === 'user-detail' && item.dataset.page === 'users') || (current === 'verification-review' && item.dataset.page === 'verification') || (current === 'listing-review' && item.dataset.page === 'listings')));
   if (current === 'overview') content.innerHTML = overviewPage();
@@ -194,6 +251,38 @@ function render() {
 
 document.addEventListener('click', (event) => {
   if (event.target.closest('[data-retry-overview]')) { void refreshOverview({ force: true }); return; }
+  if (event.target.closest('[data-users-retry]')) { void refreshUsers({ reset: true }); return; }
+  if (event.target.closest('[data-verification-retry]')) { void refreshVerifications(); return; }
+  const verificationReviewButton = event.target.closest('[data-verification-review]');
+  if (verificationReviewButton) {
+    selectedVerificationId = verificationReviewButton.dataset.verificationReview;
+    page = 'verification-review';
+    history.replaceState(null, '', verificationReviewHash(selectedVerificationId));
+    render();
+    document.getElementById('sidebar').classList.remove('open');
+    window.scrollTo(0, 0);
+    return;
+  }
+  const userDetailButton = event.target.closest('[data-user-detail]');
+  if (userDetailButton) {
+    selectedUser = usersData.users.find((user) => user.user_id === userDetailButton.dataset.userDetail) || null;
+    page = 'user-detail';
+    history.replaceState(null, '', `#user-detail:${encodeURIComponent(userDetailButton.dataset.userDetail)}`);
+    render();
+    document.getElementById('sidebar').classList.remove('open');
+    window.scrollTo(0, 0);
+    return;
+  }
+  const paginationButton = event.target.closest('[data-users-page]');
+  if (paginationButton && !paginationButton.disabled) {
+    clearTimeout(usersSearchTimer);
+    const typedSearch = document.getElementById('users-search')?.value.trim() || '';
+    const hasPendingSearch = typedSearch !== usersQuery.search;
+    usersQuery.search = typedSearch;
+    usersQuery.offset = hasPendingSearch ? 0 : Math.max(0, usersQuery.offset + (paginationButton.dataset.usersPage === 'next' ? usersQuery.limit : -usersQuery.limit));
+    void refreshUsers();
+    return;
+  }
   const nav = event.target.closest('[data-page]');
   if (nav) { go(nav.dataset.page); return; }
   const route = event.target.closest('[data-go]');
@@ -209,6 +298,46 @@ document.addEventListener('click', (event) => {
   }
 });
 
+document.addEventListener('input', (event) => {
+  if (event.target.id !== 'users-search') return;
+  const search = event.target.value;
+  clearTimeout(usersSearchTimer);
+  usersSearchTimer = setTimeout(() => {
+    usersQuery.search = search.trim();
+    usersQuery.offset = 0;
+    void refreshUsers({ reset: true });
+  }, 300);
+});
+
+document.addEventListener('change', (event) => {
+  if (event.target.id !== 'users-role') return;
+  clearTimeout(usersSearchTimer);
+  usersQuery.search = document.getElementById('users-search')?.value.trim() || '';
+  usersQuery.role = event.target.value;
+  usersQuery.offset = 0;
+  void refreshUsers({ reset: true });
+});
+
+async function refreshUsers({ reset = false } = {}) {
+  if (page !== 'users') return;
+  const version = ++usersRequest;
+  if (reset) {
+    usersData = { state: 'loading', users: [], totalCount: null, limit: usersQuery.limit, offset: usersQuery.offset };
+  } else {
+    usersData = { ...usersData, state: 'loading', users: [], limit: usersQuery.limit, offset: usersQuery.offset };
+  }
+  render();
+  const result = await loadAdminUsers(supabase, usersQuery);
+  if (version !== usersRequest || page !== 'users') return;
+  if (result.state === 'empty' && usersQuery.offset > 0) {
+    usersQuery.offset = 0;
+    void refreshUsers({ reset: true });
+    return;
+  }
+  usersData = result;
+  render();
+}
+
 document.getElementById('menu-toggle').addEventListener('click', () => document.getElementById('sidebar').classList.toggle('open'));
 document.querySelector('.brand').addEventListener('click', (event) => {
   event.preventDefault();
@@ -216,5 +345,10 @@ document.querySelector('.brand').addEventListener('click', (event) => {
 });
 
 const supportedPages = new Set(['overview', 'users', 'user-detail', 'verification', 'verification-review', 'listings', 'listing-review', 'more', ...modules.map(({ id }) => id)]);
-const initialPage = location.hash.slice(1);
+const hashPage = location.hash.slice(1);
+const verificationReviewMatch = hashPage.match(/^verification-review:(.+)$/);
+if (verificationReviewMatch) {
+  try { selectedVerificationId = decodeURIComponent(verificationReviewMatch[1]); } catch { selectedVerificationId = null; }
+}
+const initialPage = verificationReviewMatch ? 'verification-review' : hashPage;
 go(supportedPages.has(initialPage) ? initialPage : 'overview', true);

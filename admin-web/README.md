@@ -1,6 +1,6 @@
 # FURever Home Admin web
 
-The Admin web uses the existing FURever Home Supabase project for authentication. The Overview reads RLS-permitted summary counts and recent administrative activity. Total Users is unavailable because profile reads are restricted. Other Admin modules currently display honest empty states and do not query Supabase.
+The Admin web uses the existing FURever Home Supabase project for authentication. The Overview reads RLS-permitted summary counts and recent administrative activity. User Management reads the Admin-only `admin_list_users` RPC. Other Admin modules currently display honest empty states and do not query Supabase.
 
 ## Configure
 
@@ -32,6 +32,6 @@ These client checks gate the UI. Database access remains subject to the existing
 
 ## Data and tests
 
-Only Overview summary counts and recent audit activity are connected to Supabase. User Management, ID verification, listings, reports, adoption monitoring, analytics, full audit logs, staff management, and profile/security pages are not connected and show empty or unavailable states.
+Overview summary counts and recent audit activity use the existing permitted queries. User Management calls `admin_list_users` with debounced name/email search, role filtering, and 50-row pagination (capped at 100). Its details view only displays fields returned by that RPC. ID verification, listings, reports, adoption monitoring, analytics, full audit logs, staff management, and profile/security pages remain unconnected and show empty or unavailable states.
 
-Run `npm.cmd test` for local auth-controller and Overview query tests. These tests use mocked Supabase responses; they do not sign in to the live project or verify current database grants.
+Run `npm.cmd test` for local auth-controller, Overview query, and User Management tests. These tests use mocked Supabase responses; they do not sign in to the live project or verify current database grants.

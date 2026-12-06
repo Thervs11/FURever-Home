@@ -44,13 +44,32 @@ async function recentAudit(client) {
   }
 }
 
+async function totalUsers(client) {
+  try {
+    const { data, error } = await client.rpc('admin_count_users');
+    if (error) return queryErrorState(error);
+
+    const isIntegerNumber = typeof data === 'number' && Number.isSafeInteger(data) && data >= 0;
+    const isIntegerString = typeof data === 'string' && /^(0|[1-9]\d*)$/.test(data);
+    if (!isIntegerNumber && !isIntegerString) {
+      return { state: 'error', message: 'Supabase returned an invalid user count.' };
+    }
+
+    const count = isIntegerString && Number.isSafeInteger(Number(data)) ? Number(data) : data;
+    return { state: 'success', count };
+  } catch (error) {
+    return queryErrorState(error);
+  }
+}
+
 export async function loadOverviewData(client) {
-  const [pendingVerifications, pendingListings, approvedListings, totalReports, recentActivity] = await Promise.all([
+  const [pendingVerifications, pendingListings, approvedListings, totalReports, recentActivity, totalUsersCount] = await Promise.all([
     countRows(client, 'verification_requests', 'id', 'pending'),
     countRows(client, 'pet_listings', 'id', 'pending'),
     countRows(client, 'pet_listings', 'id', 'approved'),
     countRows(client, 'reports', 'id'),
     recentAudit(client),
+    totalUsers(client),
   ]);
 
   return {
@@ -59,5 +78,6 @@ export async function loadOverviewData(client) {
     approvedListings,
     totalReports,
     recentActivity,
+    totalUsers: totalUsersCount,
   };
 }

@@ -1,0 +1,23 @@
+.users-toolbar{align-items:center}
+.users-toolbar .search-wrap{max-width:420px}
+.users-filter-label{margin-left:8px;color:#7e887f;font-size:10px;font-weight:700}
+.users-toolbar .select-input{min-width:145px}
+.users-page-size{color:#89938a;font-size:10px}
+.users-table-card .table-scroll{min-height:165px}
+.users-table th:last-child,.users-table td:last-child{text-align:right}
+.users-table td{vertical-align:middle}
+.users-role-list{display:flex;flex-wrap:wrap;gap:5px;max-width:300px;white-space:normal}
+.user-role-chip{display:inline-flex;align-items:center;border:1px solid #f1ddd1;border-radius:20px;padding:4px 8px;background:#fff6f1;color:#a45433;font-size:9px;font-weight:700;white-space:nowrap}
+.user-initial{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;background:#fff0e8;color:#bd572f;font-size:12px;font-weight:800}
+.user-initial-large{width:45px;height:45px;font-size:15px}
+.users-pagination{display:flex;align-items:center;gap:9px}
+.users-pagination .button{padding:6px 9px}
+.users-pagination>span{min-width:72px;text-align:center}
+.users-error{color:#a34730;line-height:1.6}
+.users-retry{margin-top:12px}
+.users-detail-layout{grid-template-columns:minmax(0,1.5fr) minmax(240px,.75fr)}
+.users-id-field strong{overflow-wrap:anywhere}
+.users-details-note p{margin:0}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:760px){.users-toolbar{align-items:stretch}.users-filter-label{align-self:center;margin-left:0}.users-toolbar .select-input{min-width:0}.users-page-size{display:none}.users-table-card .table-foot{align-items:flex-start;flex-direction:column;gap:10px}.users-pagination{width:100%;justify-content:space-between}.users-detail-layout{grid-template-columns:1fr}}
+@media(max-width:480px){.users-toolbar .search-wrap{flex-basis:100%}.users-filter-label{width:auto}.users-toolbar .select-input{flex:1}.users-table th,.users-table td{padding-right:10px;padding-left:10px}.users-role-list{max-width:145px}}
