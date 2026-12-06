@@ -97,6 +97,7 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
   const agreement = useAgreement();
   const hasAccepted = agreement.accepted;
   const canSubmit = signupRequiredFields.every((key) => String(fields[key] || '').trim());
+  const signupButtonColor = submitting ? '#2E7D32' : canSubmit ? '#FAA464' : '#D0D0D0';
   const passwordStrength = fields.password.length === 0
     ? null
     : fields.password.length < 8
@@ -299,10 +300,10 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
         <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws right.png')} style={{ height: 48, position: 'absolute', right: -2, top: 107.52, width: 48, zIndex: 2 }} />
         <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws left.png')} style={{ height: 48.96, left: -2, position: 'absolute', top: 337.48, width: 48.96, zIndex: 2 }} />
         <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws right.png')} style={{ height: 48, position: 'absolute', right: -2, top: 342.52, width: 48, zIndex: 2 }} />
-        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws left.png')} style={{ height: 48.96, left: -2, position: 'absolute', top: 617, width: 48.96, zIndex: 2 }} />
-        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws right.png')} style={{ height: 48, position: 'absolute', right: -2, top: 617, width: 48, zIndex: 2 }} />
-        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws left.png')} style={{ height: 48.96, left: -2, position: 'absolute', top: 1150, width: 48.96, zIndex: 2 }} />
-        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws right.png')} style={{ height: 48, position: 'absolute', right: -2, top: 1150, width: 48, zIndex: 2 }} />
+        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws left.png')} style={{ height: 48.96, left: -2, position: 'absolute', top: 597, width: 48.96, zIndex: 2 }} />
+        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws right.png')} style={{ height: 48, position: 'absolute', right: -2, top: 597, width: 48, zIndex: 2 }} />
+        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws left.png')} style={{ height: 48.96, left: -2, position: 'absolute', top: 1130, width: 48.96, zIndex: 2 }} />
+        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws right.png')} style={{ height: 48, position: 'absolute', right: -2, top: 1130, width: 48, zIndex: 2 }} />
 
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 7 }}>
           <Text style={[styles.fieldLabel, { flexShrink: 0, transform: [{ translateY: 2 }] }]}>I am signing up as</Text>
@@ -337,9 +338,6 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
               <Text style={{ color: colors.deep, fontSize: 18 }}>▾</Text>
             </Pressable>
           </View>
-          <View collapsable={false} ref={(node) => { fieldRefs.current.email = node; }}>
-            <Field inputStyle={inputStyleFor('email')} autoCapitalize="none" autoComplete="off" importantForAutofill="no" keyboardType="email-address" label="Email" placeholder="you@example.com" value={fields.email} onChangeText={(value) => updateField('email', value)} />
-          </View>
           <View collapsable={false} ref={(node) => { fieldRefs.current.contactNumber = node; }} style={{ marginBottom: 47 }}>
             <Field inputStyle={inputStyleFor('contactNumber')} autoComplete="tel" keyboardType="phone-pad" label="Contact number" placeholder="Contact number" value={fields.contactNumber} onChangeText={(value) => updateField('contactNumber', value)} />
           </View>
@@ -355,6 +353,9 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
           <View style={{ marginBottom: 75 }}>
             <Field inputStyle={signupFieldInputStyle} keyboardType="number-pad" label="ZIP Code (optional)" placeholder="Auto-filled after selecting barangay" value={fields.zipCode} onChangeText={(value) => updateField('zipCode', value)} />
           </View>
+          <View collapsable={false} ref={(node) => { fieldRefs.current.email = node; }}>
+            <Field inputStyle={inputStyleFor('email')} autoCapitalize="none" autoComplete="off" importantForAutofill="no" keyboardType="email-address" label="Email" placeholder="you@example.com" value={fields.email} onChangeText={(value) => updateField('email', value)} />
+          </View>
           <View collapsable={false} ref={(node) => { fieldRefs.current.password = node; }}>
             <Field inputStyle={inputStyleFor('password')} autoComplete="new-password" label="Password" labelRight={passwordStrength ? <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}><View style={{ backgroundColor: passwordStrength.color, borderRadius: 4, height: 8, width: 8 }} /><Text style={{ color: passwordStrength.color, fontFamily: fontFamilies.semibold, fontSize: 10 }}>{passwordStrength.label}</Text></View> : <Text style={{ color: '#858B94', fontFamily: fontFamilies.regular, fontSize: 12 }}>At least 8 alphanumeric characters.</Text>} rightAccessory={<PasswordVisibilityToggle visible={showPassword} onPress={() => setShowPassword((visible) => !visible)} />} placeholder="Create a password" value={fields.password} onChangeText={(value) => updateField('password', value)} secureTextEntry={!showPassword} />
           </View>
@@ -363,8 +364,8 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
           </View>
           {error ? <Text accessibilityRole="alert" style={{ color: colors.danger, fontFamily: fontFamilies.regular, fontSize: 12 }}>{error}</Text> : null}
           <View style={{ alignItems: 'center', marginTop: 17 }}>
-            <Pressable accessibilityRole="button" accessibilityState={{ disabled: submitting, busy: submitting }} accessibilityHint={canSubmit ? 'Submit your signup details.' : 'Tap to find the required fields that are missing.'} disabled={submitting} onPress={submit} style={{ alignItems: 'center', backgroundColor: canSubmit ? '#FAA464' : '#D0D0D0', borderColor: canSubmit ? '#FAA464' : '#D0D0D0', borderRadius: 28, borderWidth: 1, elevation: canSubmit ? 3 : 0, height: 50, justifyContent: 'center', shadowColor: '#000000', shadowOffset: { height: 2, width: 0 }, shadowOpacity: canSubmit ? 0.18 : 0, shadowRadius: 3, width: 170 }}>
-              <Text style={{ color: canSubmit ? '#FFFFFF' : '#666666', fontFamily: fontFamilies.semibold, fontSize: 18 }}>{submitting ? 'Creating account…' : 'Sign Up'}</Text>
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: submitting, busy: submitting }} accessibilityHint={canSubmit ? 'Submit your signup details.' : 'Tap to find the required fields that are missing.'} disabled={submitting} onPress={submit} style={{ alignItems: 'center', backgroundColor: signupButtonColor, borderColor: signupButtonColor, borderRadius: 28, borderWidth: 1, elevation: canSubmit || submitting ? 3 : 0, height: 50, justifyContent: 'center', shadowColor: '#000000', shadowOffset: { height: 2, width: 0 }, shadowOpacity: canSubmit || submitting ? 0.18 : 0, shadowRadius: 3, width: 170 }}>
+              <Text style={{ color: canSubmit || submitting ? '#FFFFFF' : '#666666', fontFamily: fontFamilies.semibold, fontSize: submitting ? 16 : 18 }}>{submitting ? 'Creating account…' : 'Sign Up'}</Text>
             </Pressable>
           </View>
         </Card>

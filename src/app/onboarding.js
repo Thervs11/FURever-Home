@@ -17,16 +17,22 @@ import {
 
 const slides = [
   {
+    image: require("../../assets/Component assets/onboarding_image1_cropped.png"),
+    imageLabel: "A person embracing a dog",
     title: "Find your FURever Home",
     description:
       "Adopt a pet or rehome one, with loving families near you in Cavite.",
   },
   {
+    image: require("../../assets/Component assets/onboarding_image3_cropped.png"),
+    imageLabel: "Map showing nearby pets",
     title: "Browse pets near you",
     description:
       "Explore pets and learn about the people helping them find a home.",
   },
   {
+    image: require("../../assets/Component assets/onboarding_image2.png"),
+    imageLabel: "People caring for pets",
     title: "Chat and meet owners",
     description:
       "Ask questions, arrange a safe meetup, and take each step with care.",
@@ -94,6 +100,7 @@ export default function OnboardingScreen() {
               alignItems: "center",
               justifyContent: "center",
               paddingHorizontal: 24,
+              transform: [{ translateY: -50 }],
               width,
             }}
           >
@@ -105,6 +112,7 @@ export default function OnboardingScreen() {
                 flexDirection: "row",
                 justifyContent: "center",
                 marginBottom: 16,
+                transform: [{ translateY: -40 }],
               }}
             >
               <Image
@@ -120,13 +128,28 @@ export default function OnboardingScreen() {
                 style={{ height: 58, width: 110 }}
               />
             </View>
+            <Image
+              accessibilityLabel={slide.imageLabel}
+              accessibilityIgnoresInvertColors
+              resizeMode="contain"
+              source={slide.image}
+              style={{
+                borderRadius: 5,
+                height: Math.min(height * 0.32, 250),
+                marginBottom: 4,
+                marginTop: 4,
+                maxWidth: 380,
+                transform: [{ translateY: -40 }],
+                width: "100%",
+              }}
+            />
             <Text
               style={{
                 color: "#FAA464",
                 fontFamily: fontFamilies.semibold,
                 fontSize: 25,
                 lineHeight: 33,
-                marginTop: 20,
+                marginTop: 8,
                 textAlign: "center",
               }}
             >
