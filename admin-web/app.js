@@ -4,6 +4,8 @@ import { loadAdminUsers, USER_PAGE_SIZE } from './src/users-data.js';
 import { renderUserDetails, renderUsersTable } from './src/users-view.js';
 import { loadPendingVerificationRequest, loadPendingVerifications, loadVerificationDocuments, reviewVerificationRequest } from './src/verification-data.js';
 import { renderVerificationQueue, renderVerificationReview, verificationReviewHash, verificationStatus } from './src/verification-view.js';
+import { LISTING_PAGE_SIZE, loadAdminListings } from './src/listings-data.js';
+import { listingQueueStatus, renderListingsQueue } from './src/listings-view.js';
 import { supabase } from './src/lib/supabase.js';
 
 let page = 'overview';
@@ -34,6 +36,10 @@ let verificationDocumentRequest = 0;
 let verificationDocumentData = { state: 'loading' };
 let verificationActionData = { state: 'idle' };
 let verificationRejectionReason = '';
+const listingsQuery = { search: '', status: '', limit: LISTING_PAGE_SIZE, offset: 0 };
+let listingsData = { state: 'loading', listings: [], totalCount: null, limit: LISTING_PAGE_SIZE, offset: 0 };
+let listingsRequest = 0;
+let listingsSearchTimer;
 
 const modules = [
   { id: 'adoptions', icon: '▤', title: 'Adoption monitoring', description: 'Live adoption records are not connected.' },
@@ -72,6 +78,7 @@ function go(next, preserveHash = false) {
   if (next === 'overview') void refreshOverview();
   if (next === 'users') void refreshUsers();
   if (next === 'verification') void refreshVerifications();
+  if (next === 'listings') void refreshListings();
   if (next === 'verification-review') void refreshVerificationDocuments();
   document.getElementById('sidebar').classList.remove('open');
   window.scrollTo(0, 0);
@@ -143,6 +150,7 @@ window.addEventListener('admin-session-ended', () => {
   usersRequest += 1;
   verificationRequest += 1;
   verificationDocumentRequest += 1;
+  listingsRequest += 1;
   clearTimeout(usersSearchTimer);
   usersData = { state: 'loading', users: [], totalCount: null, limit: USER_PAGE_SIZE, offset: 0 };
   verificationData = { state: 'loading', requests: [], applicantError: null };
@@ -150,10 +158,15 @@ window.addEventListener('admin-session-ended', () => {
   verificationDocumentData = { state: 'loading' };
   verificationActionData = { state: 'idle' };
   verificationRejectionReason = '';
+  listingsData = { state: 'loading', listings: [], totalCount: null, limit: LISTING_PAGE_SIZE, offset: 0 };
+  listingsQuery.search = '';
+  listingsQuery.status = '';
+  listingsQuery.offset = 0;
   usersQuery.search = '';
   usersQuery.role = '';
   usersQuery.offset = 0;
   selectedUser = null;
+  clearTimeout(listingsSearchTimer);
 });
 
 function emptyModuleMessage(message, detail = 'Live Supabase integration is pending for this module.') {
@@ -191,6 +204,25 @@ async function refreshVerifications() {
   const result = await loadPendingVerifications(supabase);
   if (version !== verificationRequest || page !== 'verification') return;
   verificationData = result;
+  render();
+}
+
+async function refreshListings() {
+  if (page !== 'listings') return;
+  const version = ++listingsRequest;
+  listingsData = {
+    state: 'loading', listings: [], totalCount: null,
+    limit: listingsQuery.limit, offset: listingsQuery.offset,
+  };
+  render();
+  const result = await loadAdminListings(supabase, listingsQuery);
+  if (version !== listingsRequest || page !== 'listings') return;
+  if (result.state === 'empty' && listingsQuery.offset > 0) {
+    listingsQuery.offset = 0;
+    void refreshListings();
+    return;
+  }
+  listingsData = result;
   render();
 }
 
@@ -246,7 +278,7 @@ async function submitVerificationReview(decision) {
 }
 
 function listingsPage() {
-  return emptyTablePage('Listing management', 'PET CONTENT', 'Live listing management integration is pending.', ['PET', 'CATEGORY', 'OWNER', 'SUBMITTED', 'STATUS'], 'No pet listings are currently displayed.');
+  return `${heading('PET CONTENT', 'Listing management', 'Review the live pet listing queue and search by listing details.')}${renderListingsQueue(listingsData, listingsQuery)}`;
 }
 
 function listingReviewPage() {
@@ -280,23 +312,30 @@ function render() {
   const onOverview = current === 'overview';
   const onUsers = current === 'users' || current === 'user-detail';
   const onVerificationQueue = current === 'verification';
+  const onListings = current === 'listings';
   const queueStatus = verificationStatus(verificationData);
+  const listingsStatus = listingQueueStatus(listingsData);
   const dataLabel = document.getElementById('workspace-data-label');
   const banner = document.getElementById('prototype-banner-copy');
   const footerLabel = document.getElementById('footer-data-label');
   if (dataLabel) {
-    const label = onOverview ? 'Live Overview' : onUsers ? 'Live User Directory' : onVerificationQueue ? queueStatus.label : current === 'verification-review' ? 'Review' : 'Not connected';
+    const label = onOverview ? 'Live Overview' : onUsers ? 'Live User Directory' : onVerificationQueue ? queueStatus.label : onListings ? listingsStatus.label : current === 'verification-review' ? 'Review' : 'Not connected';
     dataLabel.innerHTML = `<i></i> ${label}`;
     if (onVerificationQueue) dataLabel.dataset.state = queueStatus.state;
+    else if (onListings) dataLabel.dataset.state = listingsStatus.state;
     else delete dataLabel.dataset.state;
   }
   if (banner) banner.innerHTML = onOverview
-    ? '<strong>Live Overview</strong> · Counts and audit activity use the existing Admin RLS access. Other modules are not connected; identity documents are not loaded.'
+    ? '<strong>Live Overview</strong> · Counts and audit activity use permitted access. User Management, ID Verification, and the read-only listing queue are connected; remaining modules are not connected.'
     : '<strong>Live integration pending</strong> · This module does not currently display Supabase records.';
   if (footerLabel) footerLabel.textContent = onOverview ? 'Overview counts and audit activity are live where permitted' : 'No live data is displayed for this module';
   if (onUsers) {
     if (banner) banner.innerHTML = '<strong>Live User Directory</strong> · Directory fields come from the protected Admin RPC. Private documents are not loaded.';
     if (footerLabel) footerLabel.textContent = 'User directory fields are returned by the protected Admin RPC';
+  }
+  if (onListings) {
+    if (banner) banner.innerHTML = '<strong>Live listing queue</strong> · Read-only Admin access to listing details and authorized lister names. Pet photos are not uploaded yet.';
+    if (footerLabel) footerLabel.textContent = 'Live listing metadata; no listing images or review actions are available';
   }
   if (current === 'verification' || current === 'verification-review') {
     if (banner) banner.innerHTML = '<strong>Live verification queue</strong> · Pending request metadata and applicant directory fields use Admin-authorized Supabase access. Identity documents are not loaded.';
@@ -320,6 +359,7 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('[data-users-retry]')) { void refreshUsers({ reset: true }); return; }
   if (event.target.closest('[data-verification-retry]')) { void refreshVerifications(); return; }
   if (event.target.closest('[data-document-retry]')) { void refreshVerificationDocuments(); return; }
+  if (event.target.closest('[data-listings-retry]')) { void refreshListings(); return; }
   const reviewAction = event.target.closest('[data-review-action]');
   if (reviewAction) { void submitVerificationReview(reviewAction.dataset.reviewAction); return; }
   const verificationReviewButton = event.target.closest('[data-verification-review]');
@@ -353,6 +393,15 @@ document.addEventListener('click', (event) => {
     void refreshUsers();
     return;
   }
+  const listingsPaginationButton = event.target.closest('[data-listings-page]');
+  if (listingsPaginationButton && !listingsPaginationButton.disabled) {
+    clearTimeout(listingsSearchTimer);
+    listingsQuery.search = document.getElementById('listings-search')?.value.trim() || '';
+    listingsQuery.status = document.getElementById('listings-status')?.value || '';
+    listingsQuery.offset = Math.max(0, listingsQuery.offset + (listingsPaginationButton.dataset.listingsPage === 'next' ? listingsQuery.limit : -listingsQuery.limit));
+    void refreshListings();
+    return;
+  }
   const nav = event.target.closest('[data-page]');
   if (nav) { go(nav.dataset.page); return; }
   const route = event.target.closest('[data-go]');
@@ -381,6 +430,16 @@ document.addEventListener('input', (event) => {
     verificationRejectionReason = event.target.value;
     return;
   }
+  if (event.target.id === 'listings-search') {
+    const search = event.target.value;
+    clearTimeout(listingsSearchTimer);
+    listingsSearchTimer = setTimeout(() => {
+      listingsQuery.search = search.trim();
+      listingsQuery.offset = 0;
+      void refreshListings();
+    }, 300);
+    return;
+  }
   if (event.target.id !== 'users-search') return;
   const search = event.target.value;
   clearTimeout(usersSearchTimer);
@@ -392,6 +451,14 @@ document.addEventListener('input', (event) => {
 });
 
 document.addEventListener('change', (event) => {
+  if (event.target.id === 'listings-status') {
+    clearTimeout(listingsSearchTimer);
+    listingsQuery.search = document.getElementById('listings-search')?.value.trim() || '';
+    listingsQuery.status = event.target.value;
+    listingsQuery.offset = 0;
+    void refreshListings();
+    return;
+  }
   if (event.target.id !== 'users-role') return;
   clearTimeout(usersSearchTimer);
   usersQuery.search = document.getElementById('users-search')?.value.trim() || '';
