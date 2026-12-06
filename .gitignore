@@ -37,6 +37,7 @@ yarn-error.*
 .env
 .env.*
 !.env.example
+!admin-web/.env.example
 
 # typescript
 *.tsbuildinfo
