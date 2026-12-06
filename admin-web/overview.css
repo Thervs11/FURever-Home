@@ -1,0 +1,21 @@
+.auth-startup-card{max-width:420px}
+.overview-state{padding:20px 4px;color:#68736a;font-size:12px;line-height:1.6}
+.overview-error{color:#a34730}
+.overview-retry{margin-left:6px;padding:4px 8px;border:1px solid #ead5c9;border-radius:6px;background:#fff;color:#a34730;font-size:11px;font-weight:700}
+.overview-retry:hover{background:#fff5ef}
+.metric-caption[data-state="error"]{color:#a34730}
+.metric-caption[data-state="unavailable"]{color:#68736a}
+.queue-item-copy small.overview-error{color:#a34730}
+.activity-copy{overflow-wrap:anywhere}
+.topbar{height:auto;min-height:65px;gap:16px}
+.topbar-actions{gap:12px;min-width:0}
+.topbar-account{display:flex;align-items:center;gap:8px;min-width:0}
+.topbar-account-email{max-width:180px;overflow:hidden;color:#68736a;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.icon-button{display:grid;width:34px;height:34px;place-items:center;border-radius:8px}
+.icon-button:hover{background:#f6f7f3;color:#315c49}
+.icon-button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7}
+.icon-button b{display:none}
+.topbar-logout{flex:none}
+@media(max-width:1050px){.topbar-account-email{max-width:130px}}
+@media(max-width:760px){.topbar{min-height:58px;height:auto;gap:8px}.topbar-actions{gap:7px}.topbar-account-email{display:none}.topbar-account .avatar{width:29px;height:29px}.icon-button{width:30px;height:32px}.topbar-logout{padding:7px 9px}}
+@media(max-width:420px){.topbar{padding-right:11px;padding-left:11px}.breadcrumbs{gap:6px;margin-left:8px;font-size:10px}.breadcrumbs>span:first-child,.breadcrumbs .crumb-sep{display:none}.topbar-actions{gap:5px}}

@@ -33,6 +33,12 @@ yarn-error.*
 # local env files
 .env*.local
 
+# Local environment variables
+.env
+.env.*
+!.env.example
+!admin-web/.env.example
+
 # typescript
 *.tsbuildinfo
 
