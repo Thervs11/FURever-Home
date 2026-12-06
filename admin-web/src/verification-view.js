@@ -52,9 +52,30 @@ export function renderVerificationQueue(queue) {
   return `<div class="table-card users-table-card"><div class="table-scroll">${contents}</div><div class="table-foot"><span>${safe(count)}</span><span>Identity documents are not loaded in this queue</span></div></div>`;
 }
 
-export function renderVerificationReview(requestId) {
+export function renderVerificationReview(requestId, state = { state: 'loading' }) {
   if (!requestId) {
     return '<section class="detail-card"><div class="overview-state">Select a request from the pending verification queue.</div></section>';
   }
-  return `<section class="detail-card"><div class="overview-state">Request selected: <strong>${safe(requestId)}</strong><br />Document access and review actions are not part of this queue milestone.</div></section>`;
+  if (state.state === 'loading') {
+    return '<section class="detail-card"><div class="overview-state" role="status">Loading verification request and secure document previews…</div></section>';
+  }
+  const labels = { front: 'Front ID', back: 'Back ID', selfie: 'Selfie holding ID' };
+  const cards = Object.entries(labels).map(([key, label]) => {
+    const document = state.documents?.[key];
+    let preview;
+    if (document?.state === 'success' && document.url) {
+      preview = `<div class="verification-document-preview"><img src="${safe(document.url)}" alt="${safe(label)} document preview" referrerpolicy="no-referrer" data-document-image /><div class="document-unavailable verification-image-error" hidden><span aria-hidden="true">!</span><strong>Preview could not be displayed</strong><small>Generate a fresh secure preview and try again.</small><button class="button button-outline" type="button" data-document-retry>Reload preview</button></div></div>`;
+    } else {
+      const unavailableMessage = document?.message || (state.state === 'error' ? 'Preview unavailable until request metadata is verified.' : 'This document is not available.');
+      preview = `<div class="document-unavailable"><span aria-hidden="true">!</span><strong>${safe(unavailableMessage)}</strong></div>`;
+    }
+    return `<article class="verification-document-card"><h3>${safe(label)}</h3>${preview}</article>`;
+  }).join('');
+  const partial = state.state === 'partial'
+    ? '<div class="callout" role="status">One or more secure previews could not be generated. Retry to load all three documents.</div><button class="button button-outline verification-document-retry" type="button" data-document-retry>Retry all previews</button>'
+    : '';
+  const error = state.state === 'error'
+    ? `<div class="overview-state users-error" role="alert">${safe(state.message || 'Could not load verification documents.')}<br /><button class="button button-outline" type="button" data-document-retry>Retry</button></div>`
+    : '';
+  return `<section class="detail-card verification-review-card"><div class="verification-review-heading"><div><h2>Identity documents</h2><p>Secure previews expire after 60 seconds. Reload a preview if it expires.</p></div>${state.state === 'success' ? '<button class="button button-outline" type="button" data-document-retry>Refresh previews</button>' : ''}</div>${error}${partial}<div class="verification-document-grid">${cards}</div></section>`;
 }

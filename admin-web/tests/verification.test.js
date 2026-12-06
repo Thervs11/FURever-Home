@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { loadPendingVerifications } from '../src/verification-data.js';
+import { loadPendingVerificationRequest, loadPendingVerifications, loadVerificationDocuments } from '../src/verification-data.js';
 import { renderVerificationQueue, renderVerificationReview, verificationReviewHash, verificationStatus } from '../src/verification-view.js';
 
 function makeClient({ requests = [], requestError = null, rpc = async () => ({ data: [], error: null }) } = {}) {
@@ -19,6 +19,49 @@ function makeClient({ requests = [], requestError = null, rpc = async () => ({ d
     },
   };
 }
+
+function makeDocumentClient({ metadata, metadataError = null, metadataOverride, signedUrlErrors = {}, request = { id: 'request-1', user_id: 'user-1', status: 'pending' } } = {}) {
+  const calls = { from: [], requestFilters: [], metadataFilters: [], signedUrls: [] };
+  const client = {
+    from(table) {
+      calls.from.push(table);
+      const filters = [];
+      const query = {
+        select(fields) { calls.select = fields; return this; },
+        eq(column, value) { filters.push([column, value]); return this; },
+        async maybeSingle() {
+          if (table === 'verification_requests') {
+            calls.requestFilters = filters;
+            return { data: request, error: null };
+          }
+          calls.metadataFilters = filters;
+          return { data: metadataOverride ?? metadata, error: metadataError };
+        },
+      };
+      return query;
+    },
+    storage: {
+      from(bucket) {
+        return {
+          async createSignedUrl(path, expiresIn) {
+            calls.signedUrls.push({ bucket, path, expiresIn });
+            const error = signedUrlErrors[path];
+            return error ? { data: null, error } : { data: { signedUrl: `https://signed.example/${path}?token=secret` }, error: null };
+          },
+        };
+      },
+    },
+  };
+  return { client, calls };
+}
+
+const matchingDocuments = {
+  verification_request_id: 'request-1',
+  user_id: 'user-1',
+  front_object_path: 'private/front.jpg',
+  back_object_path: 'private/back.jpg',
+  selfie_object_path: 'private/selfie.jpg',
+};
 
 test('loads only pending verification metadata and resolves applicants through the Admin directory RPC', async () => {
   const requests = [{ id: 'request-1', user_id: 'user-101', status: 'pending', created_at: '2026-01-02T00:00:00Z' }];
@@ -102,7 +145,7 @@ test('renders loading and pending queue fields with a request UUID route', () =>
   assert.match(view, /pending/);
   assert.match(view, /data-verification-review="request-uuid-123"/);
   assert.equal(verificationReviewHash('request-uuid-123'), '#verification-review:request-uuid-123');
-  assert.match(renderVerificationReview('request-uuid-123'), /request-uuid-123/);
+  assert.match(renderVerificationReview('request-uuid-123'), /role="status"/);
 });
 
 test('maps the queue request lifecycle to Loading, Live, and Error header states', async () => {
@@ -120,13 +163,91 @@ test('maps the queue request lifecycle to Loading, Live, and Error header states
   assert.match(htmlSource, /id="workspace-data-label"><i><\/i> Loading<\/span>/);
 });
 
-test('verification frontend does not query profiles or load document paths', async () => {
-  const source = await Promise.all([
-    readFile(new URL('../src/verification-data.js', import.meta.url), 'utf8'),
-    readFile(new URL('../src/verification-view.js', import.meta.url), 'utf8'),
+test('loads metadata for the selected request, verifies both IDs, and creates 60-second private previews', async () => {
+  const { client, calls } = makeDocumentClient({ metadata: matchingDocuments });
+  const requestResult = await loadPendingVerificationRequest(client, 'request-1');
+  assert.equal(requestResult.state, 'success');
+  assert.deepEqual(calls.requestFilters, [['id', 'request-1'], ['status', 'pending']]);
+
+  const result = await loadVerificationDocuments(client, requestResult.request);
+  assert.equal(result.state, 'success');
+  assert.deepEqual(calls.metadataFilters, [['verification_request_id', 'request-1']]);
+  assert.deepEqual(calls.signedUrls, [
+    { bucket: 'verification-documents', path: 'private/front.jpg', expiresIn: 60 },
+    { bucket: 'verification-documents', path: 'private/back.jpg', expiresIn: 60 },
+    { bucket: 'verification-documents', path: 'private/selfie.jpg', expiresIn: 60 },
   ]);
-  for (const content of source) {
-    assert.doesNotMatch(content, /\.from\(['"]profiles['"]\)/);
-    assert.doesNotMatch(content, /document_url|front_path|back_path|selfie_path|createSignedUrl|download\(/i);
-  }
+  assert.equal(result.documents.front.url, 'https://signed.example/private/front.jpg?token=secret');
+  assert.equal(Object.hasOwn(result, 'front_object_path'), false);
+});
+
+test('rejects metadata whose request ID or user ID does not match before signing any URL', async () => {
+  const differentRequest = makeDocumentClient({ metadata: { ...matchingDocuments, verification_request_id: 'request-2' } });
+  const requestResult = await loadPendingVerificationRequest(differentRequest.client, 'request-1');
+  const wrongRequestResult = await loadVerificationDocuments(differentRequest.client, requestResult.request);
+  assert.equal(wrongRequestResult.state, 'error');
+  assert.match(wrongRequestResult.message, /does not match/);
+  assert.deepEqual(differentRequest.calls.signedUrls, []);
+
+  const differentUser = makeDocumentClient({ metadata: { ...matchingDocuments, user_id: 'user-2' } });
+  const wrongUserResult = await loadVerificationDocuments(differentUser.client, { id: 'request-1', user_id: 'user-1', status: 'pending' });
+  assert.equal(wrongUserResult.state, 'error');
+  assert.match(wrongUserResult.message, /different user/);
+  assert.deepEqual(differentUser.calls.signedUrls, []);
+});
+
+test('shows a useful error when document metadata is missing or access is denied', async () => {
+  const missing = makeDocumentClient({ metadata: null });
+  const missingResult = await loadVerificationDocuments(missing.client, { id: 'request-1', user_id: 'user-1', status: 'pending' });
+  assert.equal(missingResult.state, 'error');
+  assert.match(missingResult.message, /metadata is missing/);
+
+  const denied = makeDocumentClient({ metadataError: { code: '42501' } });
+  const deniedResult = await loadVerificationDocuments(denied.client, { id: 'request-1', user_id: 'user-1', status: 'pending' });
+  assert.equal(deniedResult.state, 'error');
+  assert.match(deniedResult.message, /denied access/);
+});
+
+test('reports partial signed URL failures without losing previews that succeeded', async () => {
+  const { client } = makeDocumentClient({ metadata: matchingDocuments, signedUrlErrors: { 'private/back.jpg': { status: 403 } } });
+  const result = await loadVerificationDocuments(client, { id: 'request-1', user_id: 'user-1', status: 'pending' });
+  assert.equal(result.state, 'partial');
+  assert.equal(result.documents.front.state, 'success');
+  assert.equal(result.documents.back.state, 'error');
+  assert.match(result.documents.back.message, /Access denied/);
+  assert.equal(result.documents.selfie.state, 'success');
+});
+
+test('retry regenerates signed URLs and the review view exposes a retry control', async () => {
+  const { client, calls } = makeDocumentClient({ metadata: matchingDocuments });
+  await loadVerificationDocuments(client, { id: 'request-1', user_id: 'user-1', status: 'pending' });
+  await loadVerificationDocuments(client, { id: 'request-1', user_id: 'user-1', status: 'pending' });
+  assert.equal(calls.signedUrls.length, 6);
+  assert.match(renderVerificationReview('request-1', { state: 'error', message: 'Failed.' }), /data-document-retry/);
+  assert.match(renderVerificationReview('request-1', { state: 'partial', documents: {} }), /data-document-retry/);
+  const review = renderVerificationReview('request-1', {
+    state: 'success',
+    documents: {
+      front: { state: 'success', url: 'https://signed.example/front' },
+      back: { state: 'success', url: 'https://signed.example/back' },
+      selfie: { state: 'success', url: 'https://signed.example/selfie' },
+    },
+  });
+  assert.match(review, /Front ID/);
+  assert.match(review, /Back ID/);
+  assert.match(review, /Selfie holding ID/);
+  assert.match(review, /referrerpolicy="no-referrer"/);
+});
+
+test('the general queue does not retrieve document metadata, paths, or signed URLs', async () => {
+  const { client, calls } = makeClient({ requests: [{ id: 'request-1', user_id: 'user-1', status: 'pending', created_at: null }] });
+  await loadPendingVerifications(client);
+  assert.equal(calls.query.table, 'verification_requests');
+  assert.equal(calls.query.fields, 'id,user_id,status,created_at');
+  assert.deepEqual(calls.rpc.map(({ name }) => name), ['admin_list_users']);
+  const appSource = await readFile(new URL('../app.js', import.meta.url), 'utf8');
+  const verificationSource = await readFile(new URL('../src/verification-data.js', import.meta.url), 'utf8');
+  assert.match(appSource, /if \(page !== 'verification-review' \|\| !selectedVerificationId\) return/);
+  assert.match(verificationSource, /export async function loadPendingVerifications/);
+  assert.doesNotMatch(renderVerificationQueue({ state: 'success', requests: [{ id: 'request-1', user_id: 'user-1', status: 'pending' }] }), /object_path|signed\.example/);
 });

@@ -2,7 +2,7 @@ import { loadOverviewData } from './src/overview-data.js';
 import { renderOverviewMetric } from './src/overview-view.js';
 import { loadAdminUsers, USER_PAGE_SIZE } from './src/users-data.js';
 import { renderUserDetails, renderUsersTable } from './src/users-view.js';
-import { loadPendingVerifications } from './src/verification-data.js';
+import { loadPendingVerificationRequest, loadPendingVerifications, loadVerificationDocuments } from './src/verification-data.js';
 import { renderVerificationQueue, renderVerificationReview, verificationReviewHash, verificationStatus } from './src/verification-view.js';
 import { supabase } from './src/lib/supabase.js';
 
@@ -30,6 +30,8 @@ let selectedUser = null;
 let verificationData = { state: 'loading', requests: [], applicantError: null };
 let verificationRequest = 0;
 let selectedVerificationId = null;
+let verificationDocumentRequest = 0;
+let verificationDocumentData = { state: 'loading' };
 
 const modules = [
   { id: 'adoptions', icon: '▤', title: 'Adoption monitoring', description: 'Live adoption records are not connected.' },
@@ -56,12 +58,17 @@ function setToast(message) {
 }
 
 function go(next, preserveHash = false) {
+  if (next !== 'verification-review') {
+    verificationDocumentRequest += 1;
+    verificationDocumentData = { state: 'loading' };
+  }
   page = next;
   if (!preserveHash) history.replaceState(null, '', `#${next}`);
   render();
   if (next === 'overview') void refreshOverview();
   if (next === 'users') void refreshUsers();
   if (next === 'verification') void refreshVerifications();
+  if (next === 'verification-review') void refreshVerificationDocuments();
   document.getElementById('sidebar').classList.remove('open');
   window.scrollTo(0, 0);
 }
@@ -131,10 +138,12 @@ window.addEventListener('admin-session-ended', () => {
   overviewData = emptyOverviewData();
   usersRequest += 1;
   verificationRequest += 1;
+  verificationDocumentRequest += 1;
   clearTimeout(usersSearchTimer);
   usersData = { state: 'loading', users: [], totalCount: null, limit: USER_PAGE_SIZE, offset: 0 };
   verificationData = { state: 'loading', requests: [], applicantError: null };
   selectedVerificationId = null;
+  verificationDocumentData = { state: 'loading' };
   usersQuery.search = '';
   usersQuery.role = '';
   usersQuery.offset = 0;
@@ -165,7 +174,7 @@ function verificationPage() {
 }
 
 function verificationReviewPage() {
-  return `${heading('TRUST & SAFETY', 'Verification review', selectedVerificationId ? 'Selected pending verification request.' : 'No verification request is selected.', '<button class="button button-outline" data-go="verification">Back to queue</button>')}${renderVerificationReview(selectedVerificationId)}`;
+  return `${heading('TRUST & SAFETY', 'Verification review', selectedVerificationId ? 'Review the identity documents for this pending request.' : 'No verification request is selected.', '<button class="button button-outline" data-go="verification">Back to queue</button>')}${renderVerificationReview(selectedVerificationId, verificationDocumentData)}`;
 }
 
 async function refreshVerifications() {
@@ -176,6 +185,24 @@ async function refreshVerifications() {
   const result = await loadPendingVerifications(supabase);
   if (version !== verificationRequest || page !== 'verification') return;
   verificationData = result;
+  render();
+}
+
+async function refreshVerificationDocuments() {
+  if (page !== 'verification-review' || !selectedVerificationId) return;
+  const version = ++verificationDocumentRequest;
+  verificationDocumentData = { state: 'loading' };
+  render();
+  const requestResult = await loadPendingVerificationRequest(supabase, selectedVerificationId);
+  if (version !== verificationDocumentRequest || page !== 'verification-review') return;
+  if (requestResult.state !== 'success') {
+    verificationDocumentData = requestResult;
+    render();
+    return;
+  }
+  const result = await loadVerificationDocuments(supabase, requestResult.request);
+  if (version !== verificationDocumentRequest || page !== 'verification-review') return;
+  verificationDocumentData = result;
   render();
 }
 
@@ -253,12 +280,14 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('[data-retry-overview]')) { void refreshOverview({ force: true }); return; }
   if (event.target.closest('[data-users-retry]')) { void refreshUsers({ reset: true }); return; }
   if (event.target.closest('[data-verification-retry]')) { void refreshVerifications(); return; }
+  if (event.target.closest('[data-document-retry]')) { void refreshVerificationDocuments(); return; }
   const verificationReviewButton = event.target.closest('[data-verification-review]');
   if (verificationReviewButton) {
     selectedVerificationId = verificationReviewButton.dataset.verificationReview;
     page = 'verification-review';
     history.replaceState(null, '', verificationReviewHash(selectedVerificationId));
     render();
+    void refreshVerificationDocuments();
     document.getElementById('sidebar').classList.remove('open');
     window.scrollTo(0, 0);
     return;
@@ -297,6 +326,14 @@ document.addEventListener('click', (event) => {
     setToast(messages[action.dataset.action] || 'This action is unavailable.');
   }
 });
+
+content.addEventListener('error', (event) => {
+  const image = event.target.closest?.('[data-document-image]');
+  if (!image) return;
+  image.hidden = true;
+  const failedState = image.parentElement?.querySelector('.verification-image-error');
+  if (failedState) failedState.hidden = false;
+}, true);
 
 document.addEventListener('input', (event) => {
   if (event.target.id !== 'users-search') return;
