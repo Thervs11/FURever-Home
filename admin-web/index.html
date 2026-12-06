@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f8f8f4" />
+    <title>FURever Home | Admin preview</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <a class="brand" href="#overview" aria-label="FURever Home overview">
+          <img class="brand-logo" src="./logo-text.png" alt="FURever Home" />
+          <span class="brand-context">ADMIN</span>
+        </a>
+        <div class="nav-label">WORKSPACE</div>
+        <nav class="primary-nav" aria-label="Admin navigation">
+          <button class="nav-item active" data-page="overview"><span class="nav-icon">◫</span>Overview</button>
+          <button class="nav-item" data-page="users"><span class="nav-icon">♙</span>Users</button>
+          <button class="nav-item" data-page="verification"><span class="nav-icon">✓</span>ID verification<span class="nav-count">2</span></button>
+          <button class="nav-item" data-page="listings"><span class="nav-icon">◇</span>Listings</button>
+        </nav>
+        <div class="nav-label nav-label-spaced">MANAGE</div>
+        <nav class="primary-nav" aria-label="More admin tools">
+          <button class="nav-item" data-page="more"><span class="nav-icon">•••</span>More tools</button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="sidebar-profile"><div class="avatar avatar-peach">CA</div><div><strong>Casey Admin</strong><small>Demo profile</small></div><span class="profile-dots">···</span></div>
+          <div class="secure-note"><span>ⓘ</span><p><strong>Preview workspace</strong><br />No real accounts or documents are connected.</p></div>
+        </div>
+      </aside>
+
+      <main class="main-area">
+        <header class="topbar">
+          <button class="mobile-menu" id="menu-toggle" aria-label="Open navigation">☰</button>
+          <div class="breadcrumbs"><span>FURever Home</span><span class="crumb-sep">/</span><strong id="crumb-current">Overview</strong></div>
+          <div class="topbar-actions"><span class="preview-pill"><i></i> Sample data</span><button class="icon-button" aria-label="Notifications">♧<b></b></button><div class="avatar avatar-peach avatar-small">CA</div></div>
+        </header>
+        <div class="prototype-banner"><span class="banner-icon">ⓘ</span><span><strong>Prototype preview</strong> · Sample records only. Nothing here is read from or saved to Supabase.</span></div>
+        <section id="page-content" class="page-content" aria-live="polite"></section>
+        <footer class="footer"><span>FURever Home · Admin workspace</span><span>Presentation preview · Data is not live</span></footer>
+      </main>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+    <script src="./app.js" defer></script>
+  </body>
+</html>
