@@ -1,2 +1,7 @@
 import AdopterScreens from '../../../components/AdopterScreens';
-export default function HomeRoute() { return <AdopterScreens screen="home" />; }
+import { useLocalSearchParams } from 'expo-router';
+
+export default function HomeRoute() {
+  const { view } = useLocalSearchParams();
+  return <AdopterScreens screen={view === 'pets' ? 'pets' : 'home'} />;
+}

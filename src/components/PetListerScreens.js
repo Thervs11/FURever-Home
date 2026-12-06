@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useLister } from '../context/ListerContext';
 import { Badge, Button, Card, Chips, EmptyState, Field, Heading, Page, SectionTitle, TopBar, colors, fontFamilies, styles } from './ui';
+import { supabase } from '../../utils/supabase';
+import { createPetImageFilename, uploadOptimizedPetImage } from '../../utils/imageUpload';
 
 const species = ['Dog', 'Cat', 'Rabbit', 'Bird', 'Other'];
 const listTabs = ['Under review', 'Active', 'Reserved', 'Adopted'];
@@ -51,33 +53,126 @@ function ListingForm({ listingId = null }) {
   const editing = Boolean(listingId);
   const existing = listings.find((item) => item.id === listingId);
   const [values, setValues] = useState(existing || { name: '', species: '', breed: '', age: '', weight: '', gender: '', health: '', energy: '', traits: '', description: '', municipality: '', barangay: '', adoptionType: 'Adoption', requirements: '' });
-  const [photos, setPhotos] = useState(existing?.image ? [existing.image] : []);
+  const [photos, setPhotos] = useState(existing?.photos?.length ? existing.photos : existing?.image ? [existing.image] : []);
   const [pinned, setPinned] = useState(Boolean(existing?.barangay));
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const set = (key, value) => setValues((current) => ({ ...current, [key]: value }));
   async function choosePhotos() {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: Math.max(1, 5 - photos.length), quality: 0.85 });
-    if (!result.canceled && result.assets?.length) setPhotos((current) => [...current, ...result.assets.map((asset) => ({ uri: asset.uri }))].slice(0, 5));
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 1 });
+    if (!result.canceled && result.assets?.[0]?.uri) {
+      const asset = result.assets[0];
+      setPhotos((current) => [...current, { uri: asset.uri, width: asset.width, height: asset.height }].slice(0, 5));
+    }
   }
   function removePhoto(index) { setPhotos((current) => current.filter((_, currentIndex) => currentIndex !== index)); }
-  function save() {
+  async function save() {
     const required = ['name', 'species', 'breed', 'age', 'gender', 'municipality', 'barangay'];
+    if (saving) return;
     if (!photos.length || required.some((key) => !String(values[key] || '').trim()) || !pinned) { setError('Add at least one photo and complete each required field, including the map pin.'); return; }
     setError('');
     const data = { ...values, image: photos[0], weight: values.weight || '', health: values.health || 'Not specified', energy: values.energy || 'Not specified' };
-    if (editing) updateListing(listingId, { ...data, status: 'Under review', rejectionReason: '' }); else addListing(data);
-    router.replace('/pet-lister/listings');
+    if (editing) {
+      updateListing(listingId, { ...data, photos: photos.map((photo) => ({ uri: photo.uri })), status: 'Under review', rejectionReason: '' });
+      router.replace('/pet-lister/listings');
+      return;
+    }
+
+    setSaving(true);
+    let createdListingId = null;
+    const uploadedImages = [];
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData.user) throw new Error('Sign in again before submitting a pet listing.');
+
+      const ageMatch = String(values.age).match(/(\d+(?:\.\d+)?)\s*(month|months|mo|year|years|yr|yrs)/i);
+      const ageMonths = ageMatch
+        ? Math.round(Number(ageMatch[1]) * (/year|yr/i.test(ageMatch[2]) ? 12 : 1))
+        : null;
+      const { data: listing, error: listingError } = await supabase
+        .from('pet_listings')
+        .insert({
+          lister_id: authData.user.id,
+          name: values.name.trim(),
+          species: values.species,
+          breed: values.breed.trim(),
+          age_months: ageMonths,
+          gender: values.gender,
+          description: [values.description, values.requirements && `Requirements: ${values.requirements}`].filter(Boolean).join('\n\n'),
+          health_status: values.traits || null,
+          vaccination_status: values.health || null,
+          address: values.barangay,
+          city: values.municipality,
+          province: 'Cavite',
+          status: 'pending',
+        })
+        .select('id')
+        .single();
+      if (listingError) throw listingError;
+      createdListingId = listing.id;
+
+      let failedUploads = 0;
+      for (const photo of photos) {
+        try {
+          const objectPath = `${listing.id}/${createPetImageFilename()}`;
+          const uploaded = await uploadOptimizedPetImage({ ...photo, objectPath });
+          uploadedImages.push(uploaded);
+        } catch {
+          failedUploads += 1;
+        }
+      }
+
+      if (!uploadedImages.length) {
+        throw new Error('No photos could be uploaded. The listing was not saved; please try again.');
+      }
+
+      const { error: imageRowsError } = await supabase.from('pet_images').insert(
+        uploadedImages.map((photo, index) => ({
+          pet_id: listing.id,
+          image_url: photo.publicUrl,
+          is_primary: index === 0,
+        })),
+      );
+      if (imageRowsError) throw new Error('Photo records could not be saved. The upload will be rolled back.');
+
+      const imageSources = uploadedImages.map((photo) => ({ uri: photo.publicUrl }));
+      addListing({
+        ...data,
+        id: listing.id,
+        image: imageSources[0],
+        photos: imageSources,
+        status: 'Under review',
+      });
+      router.replace('/pet-lister/listings');
+      if (failedUploads) Alert.alert('Listing submitted', `${uploadedImages.length} photo(s) uploaded. ${failedUploads} photo(s) could not be uploaded.`);
+    } catch (saveError) {
+      if (createdListingId) {
+        let cleanupFailed = false;
+        if (uploadedImages.length) {
+          const { error: cleanupError } = await supabase.storage.from('pet-images').remove(uploadedImages.map((photo) => photo.path));
+          cleanupFailed ||= Boolean(cleanupError);
+        }
+        const { error: listingCleanupError } = await supabase.from('pet_listings').delete().eq('id', createdListingId);
+        cleanupFailed ||= Boolean(listingCleanupError);
+        if (cleanupFailed) setError(`${saveError.message || 'Could not save the pet listing.'} Cleanup was incomplete; contact support before retrying.`);
+        else setError(saveError.message || 'Could not save the pet listing. Please try again.');
+      } else {
+        setError(saveError.message || 'Could not save the pet listing. Please try again.');
+      }
+    } finally {
+      setSaving(false);
+    }
   }
   if (!editing && verificationStatus !== 'Verified') return <AddPetLocked status={verificationStatus} />;
   if (editing && !existing) return <Page><TopBar title="Edit pet listing" back /><EmptyState title="Listing unavailable" detail="This listing may have been removed." /><Button label="Back to listings" onPress={() => router.replace('/pet-lister/listings')} /></Page>;
 
   return <Page><TopBar title={editing ? 'Edit pet listing' : 'Add pet listing'} back /><Heading title={editing ? 'Update your listing' : 'Tell us about your pet'} subtitle="Clear information helps adopters find the right companion." />
-    <Card title="Photos (1 to 5)"><Text style={styles.bodyText}>The first photo is the cover. Add photos from your gallery.</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{photos.map((photo, index) => <View key={photo.uri || `photo-${index}`} style={{ position: 'relative' }}><Image source={photo.uri ? { uri: photo.uri } : photo} style={{ width: 88, height: 88, borderRadius: 10 }} /><Pressable accessibilityRole="button" accessibilityLabel={`Remove photo ${index + 1}`} onPress={() => removePhoto(index)} style={{ position: 'absolute', right: -5, top: -5, backgroundColor: colors.white, borderRadius: 12, paddingHorizontal: 6 }}><Text style={{ color: colors.danger }}>×</Text></Pressable>{index === 0 ? <Badge label="Cover" tone="brand" /> : null}</View>)}</View>{photos.length < 5 ? <Button label={photos.length ? 'Add another photo' : 'Choose pet photos'} variant="outline" onPress={choosePhotos} /> : null}</Card>
+    <Card title="Photos (1 to 5)"><Text style={styles.bodyText}>Choose and crop each photo individually. The first photo is the cover.</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{photos.map((photo, index) => <View key={photo.uri || `photo-${index}`} style={{ position: 'relative' }}><Image source={photo.uri ? { uri: photo.uri } : photo} style={{ width: 88, height: 88, borderRadius: 10 }} /><Pressable accessibilityRole="button" accessibilityLabel={`Remove photo ${index + 1}`} onPress={() => removePhoto(index)} style={{ position: 'absolute', right: -5, top: -5, backgroundColor: colors.white, borderRadius: 12, paddingHorizontal: 6 }}><Text style={{ color: colors.danger }}>×</Text></Pressable>{index === 0 ? <Badge label="Cover" tone="brand" /> : null}</View>)}</View>{photos.length < 5 ? <Button label={photos.length ? 'Add and crop another photo' : 'Choose and crop a photo'} variant="outline" onPress={choosePhotos} disabled={saving} /> : null}</Card>
     <Card title="Pet details"><Field label="Pet name *" placeholder="Pet name" value={values.name} onChangeText={(value) => set('name', value)} /><Text style={styles.fieldLabel}>Species *</Text><Chips items={species} active={values.species} onSelect={(value) => set('species', value)} /><Field label="Breed *" placeholder="Breed or mix" value={values.breed} onChangeText={(value) => set('breed', value)} /><View style={{ flexDirection: 'row', gap: 10 }}><View style={{ flex: 1 }}><Field label="Age *" placeholder="e.g. 2 years" value={values.age} onChangeText={(value) => set('age', value)} /></View><View style={{ flex: 1 }}><Field label="Weight (kg)" placeholder="Weight" value={values.weight} onChangeText={(value) => set('weight', value)} keyboardType="decimal-pad" /></View></View><Text style={styles.fieldLabel}>Gender *</Text><Chips items={['Male', 'Female']} active={values.gender} onSelect={(value) => set('gender', value)} /></Card>
     <Card title="Health and personality"><Text style={styles.fieldLabel}>Vaccination status</Text><Chips items={['Up to date', 'Not vaccinated', 'Unknown']} active={values.health} onSelect={(value) => set('health', value)} /><Text style={styles.fieldLabel}>Energy level</Text><Chips items={['Calm', 'Moderate', 'Playful', 'Active']} active={values.energy} onSelect={(value) => set('energy', value)} /><Field label="Traits and health notes" placeholder="Personality, care needs, medical notes" value={values.traits} onChangeText={(value) => set('traits', value)} multiline /><Field label="Description" placeholder="Tell adopters about your pet" value={values.description} onChangeText={(value) => set('description', value)} multiline /></Card>
     <Card title="Location"><Field label="Municipality (Cavite) *" placeholder="Select municipality" value={values.municipality} onChangeText={(value) => set('municipality', value)} /><Field label="Barangay *" placeholder="Select barangay" value={values.barangay} onChangeText={(value) => set('barangay', value)} /><Text style={styles.fieldLabel}>Pin-drop map *</Text><View style={{ height: 150, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#E9E2D4' }}><Text style={styles.bodyText}>{pinned ? `📍 ${values.barangay || 'Pet location'}, ${values.municipality || 'Cavite'}` : 'Tap the map to place your approximate pin'}</Text><Button label={pinned ? 'Adjust location pin' : 'Drop location pin'} variant="outline" onPress={() => setPinned(true)} /></View><Text style={styles.bodySmall}>Use a nearby landmark or meetup point. The pin will be visible to adopters.</Text></Card>
     <Card title="Adoption details"><Text style={styles.fieldLabel}>Listing type</Text><Chips items={['Adoption', 'Rehoming']} active={values.adoptionType} onSelect={(value) => set('adoptionType', value)} /><Field label="Reason or requirements for adopters" placeholder="Optional details" value={values.requirements} onChangeText={(value) => set('requirements', value)} multiline /></Card>
-    {error ? <Text accessibilityRole="alert" style={{ color: colors.danger, fontFamily: fontFamilies.regular }}>{error}</Text> : null}<Button label={editing ? 'Resubmit for review' : 'Submit for review'} onPress={save} />
+    {error ? <Text accessibilityRole="alert" style={{ color: colors.danger, fontFamily: fontFamilies.regular }}>{error}</Text> : null}<Button label={saving ? 'Uploading photos…' : editing ? 'Resubmit for review' : 'Submit for review'} onPress={save} loading={saving} />
   </Page>;
 }
 
@@ -93,7 +188,10 @@ function ListingDetail({ listingId }) {
   const appCount = applications.filter((item) => item.listingId === listing.id && item.status === 'Pending').length;
   const approvedApplication = applications.find((item) => item.listingId === listing.id && item.status === 'Approved');
   const rejected = listing.status === 'Rejected';
-  const photos = galleryBySpecies[listing.species] || galleryBySpecies.Dog;
+  const fallbackPhotos = galleryBySpecies[listing.species] || galleryBySpecies.Dog;
+  const photos = listing.photos?.length
+    ? listing.photos
+    : fallbackPhotos.map((photo, index) => listing.image && index === 0 ? listing.image : photo);
   return <Page><TopBar title="Listing details" back />
     <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ width: '100%' }}>{photos.map((photo, index) => <Image key={`${listing.id}-${index}`} source={listing.image && index === 0 ? listing.image : photo} resizeMode="cover" style={{ width: '100%', height: 240, borderRadius: 14 }} />)}</ScrollView>
     <View style={styles.inlineBetween}><Heading title={listing.name} subtitle={`${listing.species} · ${listing.breed} · ${listing.age} · ${listing.gender}`} /><Badge label={listing.status} tone={listing.status === 'Active' ? 'success' : rejected ? 'danger' : 'brand'} /></View>

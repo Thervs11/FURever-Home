@@ -23,7 +23,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow FURever Home to access selected images for identity verification.",
+          "photosPermission": "Allow FURever Home to access selected photos for pet listings, profiles, and identity verification.",
           "cameraPermission": false,
           "microphonePermission": false
         }

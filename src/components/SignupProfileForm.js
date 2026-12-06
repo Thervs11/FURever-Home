@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Image, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Image, Keyboard, Modal, Platform, Pressable, Text, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { router } from 'expo-router';
 import { useAgreement } from '../context/AgreementContext';
@@ -86,12 +86,14 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [successVisible, setSuccessVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
   const [birthdayPickerVisible, setBirthdayPickerVisible] = useState(false);
-  const [pendingBirthday, setPendingBirthday] = useState(new Date(2000, 0, 1));
+  const [pendingBirthday, setPendingBirthday] = useState(new Date());
   const pageScrollRef = useRef(null);
+  const focusedField = useRef(null);
   const submitInProgress = useRef(false);
   const fieldRefs = useRef(/** @type {Record<string, any>} */ ({}));
   const agreement = useAgreement();
@@ -122,16 +124,46 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
     return [signupFieldInputStyle, (missing || invalidEmail) ? signupFieldErrorStyle : null];
   }
 
-  function scrollToField(name) {
+  function scrollToField(name, offset = 48) {
     const field = fieldRefs.current[name];
     const scrollView = pageScrollRef.current;
     if (!field?.measureLayout || !scrollView?.scrollTo) return;
     field.measureLayout(
       scrollView,
-      (_x, y) => scrollView.scrollTo({ y: Math.max(0, y - 48), animated: true }),
+      (_x, y) => scrollView.scrollTo({ y: Math.max(0, y - offset), animated: true }),
       () => {},
     );
   }
+
+  function focusField(name) {
+    focusedField.current = name;
+    requestAnimationFrame(() => scrollToField(name, 150));
+  }
+
+  useEffect(() => {
+    const showSubscription = Keyboard.addListener('keyboardDidShow', () => {
+      setKeyboardVisible(true);
+      const name = focusedField.current;
+      if (name) requestAnimationFrame(() => {
+        const field = fieldRefs.current[name];
+        const scrollView = pageScrollRef.current;
+        if (!field?.measureLayout || !scrollView?.scrollTo) return;
+        field.measureLayout(
+          scrollView,
+          (_x, y) => scrollView.scrollTo({ y: Math.max(0, y - 150), animated: true }),
+          () => {},
+        );
+      });
+    });
+    const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardVisible(false);
+      focusedField.current = null;
+    });
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
 
   function selectMunicipality(value) {
     setError('');
@@ -148,7 +180,7 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
   }
 
   function openBirthdayPicker() {
-    const initialDate = parseBirthday(fields.birthday) || new Date(2000, 0, 1);
+    const initialDate = parseBirthday(fields.birthday) || new Date();
     if (Platform.OS === 'android') {
       DateTimePickerAndroid.open({
         value: initialDate,
@@ -285,7 +317,7 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
   }
 
   return (
-    <Page scrollRef={pageScrollRef} style={{ backgroundColor: '#F2F2F2' }} contentStyle={{ flexGrow: 1, paddingTop: 0, paddingBottom: 20, rowGap: 0 }}>
+    <Page scrollRef={pageScrollRef} style={{ backgroundColor: '#F2F2F2' }} contentStyle={{ flexGrow: 1, paddingTop: 0, paddingBottom: keyboardVisible ? 320 : 20, rowGap: 0 }}>
       <TopBar title="" back />
       <Image accessibilityLabel="FURever Home" accessibilityIgnoresInvertColors resizeMode="contain" source={require('../../assets/Component assets/logo text.png')} style={{ alignSelf: 'center', height: 86, width: 178 }} />
 
@@ -294,16 +326,14 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
         <Image accessibilityLabel="Dog peeking over the sign-up form" accessibilityIgnoresInvertColors resizeMode="contain" source={require('../../assets/Component assets/dogOverlay.png')} style={{ bottom: -10.5, height: 92, left: '50%', position: 'absolute', transform: [{ translateX: -90 }], width: 180, zIndex: 2 }} />
       </View>
 
-      <View style={{ backgroundColor: '#F8F8F8', borderTopLeftRadius: 50, borderTopRightRadius: 50, flexGrow: 1, marginHorizontal: -24, marginTop: -10, minHeight: '110%', overflow: 'visible', paddingBottom: 22, paddingHorizontal: 20, paddingTop: 12, position: 'relative' }}>
+      <View style={{ backgroundColor: '#F8F8F8', borderTopLeftRadius: 50, borderTopRightRadius: 50, flexGrow: 1, marginHorizontal: -24, marginTop: -10, overflow: 'visible', paddingBottom: 22, paddingHorizontal: 20, paddingTop: 12, position: 'relative' }}>
         <Text style={{ color: '#FF7043', fontFamily: fontFamilies.bold, fontSize: 29, marginBottom: 12.222, textAlign: 'center' }}>Sign Up</Text>
         <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws left.png')} style={{ height: 48.96, left: -2, position: 'absolute', top: 104.48, width: 48.96, zIndex: 2 }} />
         <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws right.png')} style={{ height: 48, position: 'absolute', right: -2, top: 107.52, width: 48, zIndex: 2 }} />
         <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws left.png')} style={{ height: 48.96, left: -2, position: 'absolute', top: 337.48, width: 48.96, zIndex: 2 }} />
         <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws right.png')} style={{ height: 48, position: 'absolute', right: -2, top: 342.52, width: 48, zIndex: 2 }} />
-        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws left.png')} style={{ height: 48.96, left: -2, position: 'absolute', top: 597, width: 48.96, zIndex: 2 }} />
-        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws right.png')} style={{ height: 48, position: 'absolute', right: -2, top: 597, width: 48, zIndex: 2 }} />
-        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws left.png')} style={{ height: 48.96, left: -2, position: 'absolute', top: 1130, width: 48.96, zIndex: 2 }} />
-        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws right.png')} style={{ height: 48, position: 'absolute', right: -2, top: 1130, width: 48, zIndex: 2 }} />
+        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws left.png')} style={{ height: 48.96, left: -2, position: 'absolute', top: 587, width: 48.96, zIndex: 2 }} />
+        <Image accessibilityLabel="Paw decoration" accessibilityIgnoresInvertColors pointerEvents="none" resizeMode="contain" source={require('../../assets/Component assets/paws right.png')} style={{ height: 48, position: 'absolute', right: -2, top: 587, width: 48, zIndex: 2 }} />
 
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 7 }}>
           <Text style={[styles.fieldLabel, { flexShrink: 0, transform: [{ translateY: 2 }] }]}>I am signing up as</Text>
@@ -350,17 +380,15 @@ export default function SignupProfileForm({ googleProfile = false, initialRole =
           <Field inputStyle={signupFieldInputStyle} label="House/Building Number (if applicable)" placeholder="House or building number" value={fields.houseBuildingNumber} onChangeText={(value) => updateField('houseBuildingNumber', value)} />
           <Field inputStyle={signupFieldInputStyle} label="Street Name (optional)" placeholder="Street name" value={fields.streetName} onChangeText={(value) => updateField('streetName', value)} />
           <Field inputStyle={signupFieldInputStyle} label="Subdivision/Village (optional)" placeholder="Subdivision or village" value={fields.subdivisionVillage} onChangeText={(value) => updateField('subdivisionVillage', value)} />
-          <View style={{ marginBottom: 75 }}>
-            <Field inputStyle={signupFieldInputStyle} keyboardType="number-pad" label="ZIP Code (optional)" placeholder="Auto-filled after selecting barangay" value={fields.zipCode} onChangeText={(value) => updateField('zipCode', value)} />
-          </View>
+          <Field inputStyle={signupFieldInputStyle} keyboardType="number-pad" label="ZIP Code (optional)" placeholder="Auto-filled after selecting barangay" value={fields.zipCode} onChangeText={(value) => updateField('zipCode', value)} />
           <View collapsable={false} ref={(node) => { fieldRefs.current.email = node; }}>
             <Field inputStyle={inputStyleFor('email')} autoCapitalize="none" autoComplete="off" importantForAutofill="no" keyboardType="email-address" label="Email" placeholder="you@example.com" value={fields.email} onChangeText={(value) => updateField('email', value)} />
           </View>
           <View collapsable={false} ref={(node) => { fieldRefs.current.password = node; }}>
-            <Field inputStyle={inputStyleFor('password')} autoComplete="new-password" label="Password" labelRight={passwordStrength ? <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}><View style={{ backgroundColor: passwordStrength.color, borderRadius: 4, height: 8, width: 8 }} /><Text style={{ color: passwordStrength.color, fontFamily: fontFamilies.semibold, fontSize: 10 }}>{passwordStrength.label}</Text></View> : <Text style={{ color: '#858B94', fontFamily: fontFamilies.regular, fontSize: 12 }}>At least 8 alphanumeric characters.</Text>} rightAccessory={<PasswordVisibilityToggle visible={showPassword} onPress={() => setShowPassword((visible) => !visible)} />} placeholder="Create a password" value={fields.password} onChangeText={(value) => updateField('password', value)} secureTextEntry={!showPassword} />
+            <Field inputStyle={inputStyleFor('password')} autoComplete="new-password" label="Password" labelRight={passwordStrength ? <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}><View style={{ backgroundColor: passwordStrength.color, borderRadius: 4, height: 8, width: 8 }} /><Text style={{ color: passwordStrength.color, fontFamily: fontFamilies.semibold, fontSize: 10 }}>{passwordStrength.label}</Text></View> : <Text style={{ color: '#858B94', fontFamily: fontFamilies.regular, fontSize: 12 }}>At least 8 alphanumeric characters.</Text>} rightAccessory={<PasswordVisibilityToggle visible={showPassword} onPress={() => setShowPassword((visible) => !visible)} />} onFocus={() => focusField('password')} placeholder="Create a password" value={fields.password} onChangeText={(value) => updateField('password', value)} secureTextEntry={!showPassword} />
           </View>
           <View collapsable={false} ref={(node) => { fieldRefs.current.confirmPassword = node; }}>
-            <Field inputStyle={inputStyleFor('confirmPassword')} autoComplete="new-password" label="Confirm password" labelRight={confirmPasswordStatus ? <Text style={{ color: confirmPasswordStatus.color, fontFamily: fontFamilies.semibold, fontSize: 10 }}>{confirmPasswordStatus.label}</Text> : null} rightAccessory={<PasswordVisibilityToggle visible={showConfirmPassword} onPress={() => setShowConfirmPassword((visible) => !visible)} />} placeholder="Confirm password" value={fields.confirmPassword} onChangeText={(value) => updateField('confirmPassword', value)} secureTextEntry={!showConfirmPassword} />
+            <Field inputStyle={inputStyleFor('confirmPassword')} autoComplete="new-password" label="Confirm password" labelRight={confirmPasswordStatus ? <Text style={{ color: confirmPasswordStatus.color, fontFamily: fontFamilies.semibold, fontSize: 10 }}>{confirmPasswordStatus.label}</Text> : null} rightAccessory={<PasswordVisibilityToggle visible={showConfirmPassword} onPress={() => setShowConfirmPassword((visible) => !visible)} />} onFocus={() => focusField('confirmPassword')} placeholder="Confirm password" value={fields.confirmPassword} onChangeText={(value) => updateField('confirmPassword', value)} secureTextEntry={!showConfirmPassword} />
           </View>
           {error ? <Text accessibilityRole="alert" style={{ color: colors.danger, fontFamily: fontFamilies.regular, fontSize: 12 }}>{error}</Text> : null}
           <View style={{ alignItems: 'center', marginTop: 17 }}>

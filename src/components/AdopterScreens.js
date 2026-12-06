@@ -1,24 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { WebView } from 'react-native-webview';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
+import { Path, Svg } from 'react-native-svg';
 import { useAdopter } from '../context/AdopterContext';
 import { normalizeWorkflowName, useSharedWorkflow } from '../context/SharedWorkflowContext';
 import { Badge, Button, Card, Chips, EmptyState, Field, Heading, Page, SectionTitle, TopBar, colors, fontFamilies, styles } from './ui';
 import { supabase } from '../../utils/supabase';
 
 const pets = [
-  { id: 'milo', name: 'Milo', species: 'Dog', breed: 'Mixed breed', age: '3 years', gender: 'Male', weight: '15 lb', location: 'Imus', barangay: 'Alapan I-A', distance: '4 km', image: require('../../assets/images/Dogs/dog-1-bg.jpg'), foregroundImage: require('../../assets/images/Dogs/No bg/dog1.png'), about: 'Milo is a gentle, people-loving companion who enjoys relaxed walks and sunny naps.', health: 'Vaccinated', energy: 'Playful', traits: ['Friendly', 'Vaccinated', 'Medium size'], lister: 'Jordan Lee', verified: true },
-  { id: 'luna', name: 'Luna', species: 'Cat', breed: 'Domestic shorthair', age: '1 year', gender: 'Female', weight: '8 lb', location: 'Dasmariñas', barangay: 'Salitran', distance: '8 km', image: require('../../assets/images/Cats/cat-1-bg.jpg'), foregroundImage: require('../../assets/images/Cats/No bg/cat1.png'), about: 'Luna is a curious, affectionate cat who likes quiet rooms and gentle play.', health: 'Vaccinated', energy: 'Calm', traits: ['Affectionate', 'Indoor', 'Gentle'], lister: 'Sam Morgan', verified: true },
-  { id: 'clover', name: 'Clover', species: 'Rabbit', breed: 'Lionhead mix', age: '8 months', gender: 'Female', weight: '4 lb', location: 'Bacoor', barangay: 'Molino III', distance: '15 km', image: require('../../assets/images/Rabbits/rabbit-1-bg.jpg'), foregroundImage: require('../../assets/images/Rabbits/No bg/rabbit1.png'), about: 'Clover is a sweet rabbit who enjoys a safe enclosure and daily enrichment.', health: 'Healthy', energy: 'Curious', traits: ['Curious', 'Small', 'Gentle'], lister: 'Taylor Cruz', verified: false },
-  { id: 'pippin', name: 'Pippin', species: 'Bird', breed: 'Cockatiel', age: '2 years', gender: 'Male', weight: '90 g', location: 'General Trias', barangay: 'Manggahan', distance: '19 km', image: require('../../assets/images/Birds/bird-1-bg.jpg'), foregroundImage: require('../../assets/images/Birds/No bg/bird1.png'), about: 'Pippin is an alert cockatiel who enjoys company, patient handling, and enrichment.', health: 'Healthy', energy: 'Active', traits: ['Social', 'Active', 'Small'], lister: 'Jamie Santos', verified: true },
+  { id: 'milo', name: 'Milo', species: 'Dog', breed: 'Mixed breed', age: '3 years', gender: 'Male', weight: '15 lb', location: 'Imus', barangay: 'Alapan I-A', distance: '4 km', image: require('../../assets/images/Dogs/dog-1-bg.jpg'), about: 'Milo is a gentle, people-loving companion who enjoys relaxed walks and sunny naps.', health: 'Vaccinated', energy: 'Playful', traits: ['Friendly', 'Vaccinated', 'Medium size'], lister: 'Jordan Lee', verified: true },
+  { id: 'luna', name: 'Luna', species: 'Cat', breed: 'Domestic shorthair', age: '1 year', gender: 'Female', weight: '8 lb', location: 'Dasmariñas', barangay: 'Salitran', distance: '8 km', image: require('../../assets/images/Cats/cat-1-bg.jpg'), about: 'Luna is a curious, affectionate cat who likes quiet rooms and gentle play.', health: 'Vaccinated', energy: 'Calm', traits: ['Affectionate', 'Indoor', 'Gentle'], lister: 'Sam Morgan', verified: true },
+  { id: 'clover', name: 'Clover', species: 'Rabbit', breed: 'Lionhead mix', age: '8 months', gender: 'Female', weight: '4 lb', location: 'Bacoor', barangay: 'Molino III', distance: '15 km', image: require('../../assets/images/Rabbits/rabbit-1-bg.jpg'), about: 'Clover is a sweet rabbit who enjoys a safe enclosure and daily enrichment.', health: 'Healthy', energy: 'Curious', traits: ['Curious', 'Small', 'Gentle'], lister: 'Taylor Cruz', verified: false },
+  { id: 'pippin', name: 'Pippin', species: 'Bird', breed: 'Cockatiel', age: '2 years', gender: 'Male', weight: '90 g', location: 'General Trias', barangay: 'Manggahan', distance: '19 km', image: require('../../assets/images/Birds/bird-1-bg.jpg'), about: 'Pippin is an alert cockatiel who enjoys company, patient handling, and enrichment.', health: 'Healthy', energy: 'Active', traits: ['Social', 'Active', 'Small'], lister: 'Jamie Santos', verified: true },
 ];
 
 const species = ['All', 'Dog', 'Cat', 'Rabbit', 'Bird', 'Other'];
 const promoSlides = [
-  { title: 'Join our animal lovers Community', button: 'Join Now', image: require('../../assets/Component assets/banner girl.png'), background: '#FF8052', imageSide: 'right' },
-  { title: 'Find your Perfect Companion', button: 'Adopt Now', image: require('../../assets/Component assets/banner animals.png'), background: '#628CC0', imageSide: 'left' },
-  { title: 'Pet Care tips', subtitle: 'Learn the basics of pet care.', button: 'Watch Now', image: require('../../assets/Component assets/care 1.png'), background: '#A77A55', imageSide: 'right' },
+  { title: 'Join our animal lovers Community', button: 'Join Now', image: require('../../assets/Component assets/banner girl.png'), background: colors.deep, imageSide: 'right' },
+  { title: 'Find your Perfect Companion', button: 'Adopt Now', image: require('../../assets/Component assets/banner animals.png'), background: colors.coral, imageSide: 'left' },
+  { title: 'Pet Care tips', subtitle: 'Learn the basics of pet care.', button: 'Watch Now', image: require('../../assets/Component assets/care 1.png'), background: colors.deep, imageSide: 'right' },
 ];
 const galleryImages = {
   Dog: [require('../../assets/images/Dogs/dog-1-bg.jpg'), require('../../assets/images/Dogs/dog-2-bg.jpg'), require('../../assets/images/Dogs/dog-3-bg.jpg'), require('../../assets/images/Dogs/dog-4-bg.jpg')],
@@ -29,14 +31,69 @@ const galleryImages = {
 const petById = (id) => pets.find((pet) => pet.id === id) || pets[0];
 const fullName = (profile) => `${profile.firstName} ${profile.middleInitial ? `${profile.middleInitial} ` : ''}${profile.lastName}`.trim();
 
+function mapListingToPet(listing) {
+  const petPhotos = [...(listing.pet_images || [])]
+    .filter((photo) => photo.image_url)
+    .sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || String(a.created_at).localeCompare(String(b.created_at)))
+    .map((photo) => ({ uri: photo.image_url }));
+  const ageMonths = Number(listing.age_months);
+  const age = Number.isFinite(ageMonths) && ageMonths > 0
+    ? ageMonths >= 12
+      ? `${Math.floor(ageMonths / 12)} ${Math.floor(ageMonths / 12) === 1 ? 'year' : 'years'}`
+      : `${ageMonths} months`
+    : 'Age not listed';
+  const fallbackImages = galleryImages[listing.species] || [require('../../assets/images/Dogs/dog-1-bg.jpg')];
+  return {
+    id: listing.id,
+    name: listing.name || 'Pet listing',
+    species: listing.species || 'Other',
+    breed: listing.breed || 'Mixed breed',
+    age,
+    gender: listing.gender || 'Not listed',
+    weight: '',
+    location: listing.city || listing.province || 'Cavite',
+    barangay: listing.address || '',
+    distance: '',
+    image: petPhotos[0] || fallbackImages[0],
+    photos: petPhotos.length ? petPhotos : fallbackImages,
+    about: listing.description || 'More information will be shared by the Pet Lister.',
+    health: listing.vaccination_status || listing.health_status || 'Not specified',
+    energy: 'Not specified',
+    traits: [listing.vaccination_status || 'Available'],
+    lister: 'Pet Lister',
+    verified: false,
+  };
+}
+
+function useApprovedPetListings() {
+  const [listings, setListings] = useState([]);
+  useEffect(() => {
+    let active = true;
+    async function loadListings() {
+      try {
+        const { data, error } = await supabase
+          .from('pet_listings')
+          .select('id,name,species,breed,age_months,gender,description,health_status,vaccination_status,address,city,province,created_at,pet_images(image_url,is_primary,created_at)')
+          .eq('status', 'approved')
+          .order('created_at', { ascending: false });
+        if (!active || error || !data) return;
+        setListings(data.map(mapListingToPet));
+      } catch { }
+    }
+    loadListings();
+    return () => { active = false; };
+  }, []);
+  return listings;
+}
+
 function PetTile({ pet, favorite, onToggleFavorite, compact = false }) {
   return <Card style={{ padding: 12 }}>
     <Pressable accessibilityRole="button" accessibilityLabel={`View ${pet.name}`} onPress={() => router.push({ pathname: '/adopter/pet-detail', params: { pet: pet.id } })}>
-      <Image source={pet.image} resizeMode="cover" style={{ width: '100%', height: compact ? 138 : 188, borderRadius: 10 }} />
+      <Image source={pet.image} resizeMode="cover" style={{ width: '100%', height: compact ? 150 : 188, borderRadius: 10 }} />
     </Pressable>
     <View style={styles.inlineBetween}>
-      <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{pet.name}</Text><Text style={styles.bodySmall}>{pet.gender} · {pet.breed}</Text><Text style={styles.bodySmall}>{pet.age} · {pet.location}, Cavite</Text></View>
-      <Pressable accessibilityRole="button" accessibilityLabel={favorite ? `Remove ${pet.name} from favorites` : `Add ${pet.name} to favorites`} onPress={() => onToggleFavorite(pet.id)} hitSlop={10} style={{ padding: 8 }}><Text style={{ color: favorite ? colors.coral : colors.muted, fontSize: 24 }}>{favorite ? '♥' : '♡'}</Text></Pressable>
+      <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{pet.name}</Text><Text style={styles.bodySmall}>{pet.gender} · {pet.breed}</Text><Text style={styles.bodySmall}>{pet.age} · {pet.location}, Cavite{pet.weight ? ` · ${pet.weight}` : ''}</Text></View>
+      <Pressable accessibilityRole="button" accessibilityLabel={favorite ? `Remove ${pet.name} from favorites` : `Add ${pet.name} to favorites`} onPress={() => onToggleFavorite(pet.id)} hitSlop={10} style={{ padding: 8 }}><Text style={{ color: favorite ? colors.deep : colors.muted, fontSize: 24 }}>{favorite ? '♥' : '♡'}</Text></Pressable>
     </View>
     <Button label="View details" variant="outline" onPress={() => router.push({ pathname: '/adopter/pet-detail', params: { pet: pet.id } })} />
   </Card>;
@@ -55,6 +112,8 @@ function HomeScreen() {
   const [maintenanceVisible, setMaintenanceVisible] = useState(false);
   const carouselRef = useRef(null);
   const adopter = useAdopter();
+  const approvedListings = useApprovedPetListings();
+  const catalog = approvedListings.length ? approvedListings : pets;
   useEffect(() => {
     let isActive = true;
 
@@ -115,31 +174,30 @@ function HomeScreen() {
     }, 6000);
     return () => clearInterval(timer);
   }, [activePromo, carouselWidth]);
-  const filteredPets = pets.filter((pet) => selectedSpecies === 'All'
+  const filteredPets = catalog.filter((pet) => selectedSpecies === 'All'
     || pet.species === selectedSpecies
     || (selectedSpecies === 'Other' && !species.includes(pet.species)));
 
-  return <Page contentStyle={{ gap: 12, paddingBottom: 18, paddingHorizontal: 16, paddingTop: 12 }}>
+  return <Page>
     <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
       <View style={{ gap: 1 }}>
-        <Text style={{ color: colors.ink, fontFamily: fontFamilies.regular, fontSize: 12 }}>
-          Welcome <Text style={{ color: colors.coral, fontFamily: fontFamilies.semibold }}>{welcomeName || 'there'},</Text>
-        </Text>
-        <Text style={{ color: colors.muted, fontFamily: fontFamilies.regular, fontSize: 9 }}>
-          ⌖ {municipality ? `${municipality}, ` : ''}Cavite, Philippines
+          <Text style={styles.bodySmall}>Welcome</Text>
+          <Text style={styles.cardTitle}>{welcomeName || 'there'}</Text>
+        <Text style={styles.bodySmall}>
+          ⌖ {municipality ? `${municipality}, Cavite, Philippines` : 'Cavite, Philippines'}
         </Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Notifications" onPress={() => router.push('/adopter/notifications')} style={{ padding: 6 }}>
-        <Text style={{ color: '#FF9B48', fontSize: 20 }}>🔔</Text>
+        <Text style={{ color: colors.deep, fontSize: 20 }}>🔔</Text>
       </Pressable>
     </View>
 
-    <Pressable accessibilityRole="button" accessibilityLabel="Search adoptable pets" onPress={() => router.push('/adopter/pets')} style={{ alignItems: 'center', flexDirection: 'row', gap: 5 }}>
-      <View style={{ backgroundColor: colors.white, borderColor: '#A6A6A6', borderRadius: 5, borderWidth: 1, flex: 1, height: 36, justifyContent: 'center', paddingHorizontal: 10 }}>
-        <Text style={{ color: '#8A8A8A', fontFamily: fontFamilies.regular, fontSize: 11 }}>Search...</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel="Search adoptable pets" onPress={() => router.push('/adopter?view=pets')} style={{ alignItems: 'center', flexDirection: 'row', gap: 5 }}>
+      <View style={[styles.field, { flex: 1, justifyContent: 'center' }]}>
+        <Text style={styles.bodySmall}>Search pets</Text>
       </View>
-      <View style={{ alignItems: 'center', backgroundColor: '#FF7043', borderRadius: 5, height: 36, justifyContent: 'center', width: 36 }}>
-        <Text style={{ color: colors.white, fontSize: 21, lineHeight: 24 }}>⌕</Text>
+      <View style={{ alignItems: 'center', backgroundColor: colors.brand, borderRadius: 24, height: 48, justifyContent: 'center', width: 48 }}>
+        <Text style={{ color: colors.ink, fontFamily: fontFamilies.semibold, fontSize: 24, lineHeight: 28 }}>⌕</Text>
       </View>
     </Pressable>
 
@@ -161,11 +219,11 @@ function HomeScreen() {
               <Image accessibilityIgnoresInvertColors source={slide.image} resizeMode="contain" style={{ bottom: 0, height: 126, left: slide.imageSide === 'left' ? 0 : undefined, position: 'absolute', right: slide.imageSide === 'right' ? 0 : undefined, width: slide.imageSide === 'left' ? '42%' : '40%' }} />
               <View style={{ alignItems: textOnRight ? 'flex-end' : 'flex-start', bottom: 10, justifyContent: 'space-between', left: textOnRight ? undefined : 11, position: 'absolute', right: textOnRight ? 11 : undefined, top: 10, width: '55%', zIndex: 1 }}>
                 <View style={{ alignItems: textOnRight ? 'flex-end' : 'flex-start' }}>
-                  <Text style={{ color: colors.white, fontFamily: fontFamilies.semibold, fontSize: 16, lineHeight: 19, textAlign: textOnRight ? 'right' : 'left' }}>{slide.title}</Text>
-                  {slide.subtitle ? <Text style={{ color: colors.white, fontFamily: fontFamilies.semibold, fontSize: 12, lineHeight: 16, marginTop: 3, textAlign: textOnRight ? 'right' : 'left' }}>{slide.subtitle}</Text> : null}
+                  <Text style={{ color: colors.white, fontFamily: fontFamilies.semibold, fontSize: 16.8, lineHeight: 19.95, textAlign: textOnRight ? 'right' : 'left' }}>{slide.title}</Text>
+                  {slide.subtitle ? <Text style={{ color: colors.white, fontFamily: fontFamilies.semibold, fontSize: 12.6, lineHeight: 16.8, marginTop: 3, textAlign: textOnRight ? 'right' : 'left' }}>{slide.subtitle}</Text> : null}
                 </View>
                 <Pressable accessibilityRole="button" accessibilityLabel={slide.button} onPress={() => setMaintenanceVisible(true)} style={{ backgroundColor: colors.white, borderRadius: 7, paddingHorizontal: 11, paddingVertical: 5 }}>
-                  <Text style={{ color: colors.coral, fontFamily: fontFamilies.regular, fontSize: 11 }}>{slide.button}</Text>
+                  <Text style={{ color: colors.deep, fontFamily: fontFamilies.semibold, fontSize: 12 }}>{slide.button}</Text>
                 </Pressable>
               </View>
             </View>
@@ -177,87 +235,35 @@ function HomeScreen() {
           carouselRef.current?.scrollTo({ x: carouselWidth * index, animated: true });
           setActivePromo(index);
         }} style={{ alignItems: 'center', height: 14, justifyContent: 'center', width: 14 }}>
-          <View style={{ backgroundColor: activePromo === index ? colors.coral : '#FFC9AE', borderRadius: 4, height: activePromo === index ? 7 : 6, width: activePromo === index ? 7 : 6 }} />
+      <View style={{ backgroundColor: activePromo === index ? colors.deep : colors.peach, borderRadius: 4, height: activePromo === index ? 7 : 6, width: activePromo === index ? 7 : 6 }} />
         </Pressable>)}
       </View>
     </View>
 
-    <View style={{ gap: 6 }}>
-      <Text style={{ color: colors.coral, fontFamily: fontFamilies.semibold, fontSize: 13 }}>Categories</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-        {species.map((item) => {
-          const selected = selectedSpecies === item;
-          const label = item === 'All' ? 'All' : `${item === 'Dog' ? '🐕' : item === 'Cat' ? '🐈' : item === 'Rabbit' ? '🐇' : item === 'Bird' ? '🐦' : '🐾'} ${item}`;
-          return <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setSelectedSpecies(item)} style={{ backgroundColor: selected ? '#FFF4EE' : colors.white, borderColor: selected ? colors.coral : '#E4A58B', borderRadius: 16, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 5 }}>
-            <Text style={{ color: selected ? colors.coral : colors.ink, fontFamily: fontFamilies.regular, fontSize: 10 }}>{label}</Text>
-          </Pressable>;
-        })}
-      </ScrollView>
+    <View style={{ gap: 8 }}>
+      <SectionTitle title="Categories" />
+      <Chips items={species} active={selectedSpecies} onSelect={setSelectedSpecies} />
     </View>
 
-    <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
-      <Text style={{ color: colors.coral, fontFamily: fontFamilies.semibold, fontSize: 14 }}>For Adoption</Text>
-      <Pressable accessibilityRole="button" onPress={() => router.push('/adopter/pets')} style={{ alignItems: 'center', flexDirection: 'row', gap: 3, minHeight: 32 }}>
-        <Text style={{ color: colors.coral, fontFamily: fontFamilies.regular, fontSize: 11 }}>See more</Text>
-        <Text style={{ color: colors.coral, fontSize: 19 }}>›</Text>
+    <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginLeft: -16, marginTop: 3, paddingRight: 16 }}>
+      <View style={{ alignItems: 'center', backgroundColor: colors.brand, borderBottomRightRadius: 12, borderTopRightRadius: 12, justifyContent: 'center', minHeight: 44, paddingHorizontal: 12, width: '48%' }}>
+        <Text style={{ color: colors.white, fontFamily: fontFamilies.semibold, fontSize: 15.45 }}>For Adoption</Text>
+      </View>
+      <Pressable accessibilityRole="button" onPress={() => router.push('/adopter?view=pets')} style={{ alignItems: 'center', flexDirection: 'row', gap: 3, minHeight: 32 }}>
+        <Text style={styles.linkText}>See more</Text>
+        <Text style={{ color: colors.deep, fontSize: 19 }}>›</Text>
       </Pressable>
     </View>
 
-    <View style={{ gap: 10 }}>
-      {filteredPets.map((pet) => {
-        const favorite = adopter.favoriteIds.includes(pet.id);
-        const backgroundColor = pet.species === 'Cat' ? '#ECE8F6' : pet.species === 'Bird' ? '#F8DEDD' : pet.species === 'Rabbit' ? '#E5F1E9' : '#F7E1D3';
-        return <View key={pet.id} style={{ backgroundColor, borderRadius: 13, flexDirection: 'row', gap: 9, minHeight: 122, padding: 7 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`View ${pet.name}`} onPress={() => router.push({ pathname: '/adopter/pet-detail', params: { pet: pet.id } })}>
-            <View style={{ borderRadius: 9, height: 108, overflow: 'hidden', width: 105 }}>
-              <Image accessibilityIgnoresInvertColors source={pet.image} resizeMode="cover" style={{ height: '100%', left: 0, position: 'absolute', top: 0, width: '100%' }} />
-              <Image accessibilityIgnoresInvertColors source={pet.foregroundImage} resizeMode="contain" style={{ height: '100%', left: 0, position: 'absolute', top: 0, width: '100%' }} />
-            </View>
-          </Pressable>
-          <View style={{ flex: 1, justifyContent: 'space-between', paddingVertical: 2 }}>
-            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4, justifyContent: 'space-between' }}>
-              <Text numberOfLines={1} style={{ color: colors.ink, flex: 1, fontFamily: fontFamilies.semibold, fontSize: 12 }}>{pet.name}</Text>
-              <View style={{ backgroundColor: pet.gender === 'Female' ? '#ED7DA1' : '#FF824C', borderRadius: 7, paddingHorizontal: 6, paddingVertical: 2 }}>
-                <Text style={{ color: colors.white, fontFamily: fontFamilies.regular, fontSize: 8 }}>{pet.gender}</Text>
-              </View>
-            </View>
-            <View>
-              <Text numberOfLines={1} style={{ color: colors.ink, fontFamily: fontFamilies.regular, fontSize: 9 }}>{pet.breed}</Text>
-              <Text numberOfLines={1} style={{ color: colors.ink, fontFamily: fontFamilies.regular, fontSize: 9 }}>{pet.weight}</Text>
-              <Text style={{ color: colors.ink, fontFamily: fontFamilies.regular, fontSize: 9 }}>{pet.age} old</Text>
-            </View>
-            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 5 }}>
-              <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/adopter/pet-detail', params: { pet: pet.id } })} style={{ alignItems: 'center', backgroundColor: colors.white, borderRadius: 10, flexDirection: 'row', gap: 4, paddingHorizontal: 7, paddingVertical: 4 }}>
-                <Text style={{ color: colors.coral, fontFamily: fontFamilies.regular, fontSize: 8 }}>View details</Text>
-                <Text style={{ color: colors.coral, fontSize: 12 }}>›</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={favorite ? `Remove ${pet.name} from favorites` : `Add ${pet.name} to favorites`} onPress={() => adopter.toggleFavorite(pet.id)} style={{ alignItems: 'center', backgroundColor: colors.white, borderRadius: 12, height: 24, justifyContent: 'center', width: 24 }}>
-                <Text style={{ color: favorite ? colors.coral : '#F08A65', fontSize: 15 }}>{favorite ? '♥' : '♡'}</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>;
-      })}
-      {!filteredPets.length ? <EmptyState title="No pets in this category" detail="Try another category to see available companions." /> : null}
-    </View>
+    {filteredPets.length ? <PetGrid list={filteredPets} favoriteIds={adopter.favoriteIds} toggleFavorite={adopter.toggleFavorite} compact /> : <EmptyState title="No pets in this category" detail="Try another category to see available companions." />}
     <Modal transparent animationType="fade" visible={maintenanceVisible} onRequestClose={() => setMaintenanceVisible(false)}>
-      <View style={{ backgroundColor: '#1D1D1D', flex: 1, justifyContent: 'center', paddingHorizontal: 20 }}>
-        <Text style={{ color: '#777777', fontFamily: fontFamilies.regular, fontSize: 12, marginBottom: 8, marginLeft: 2 }}>Error notif</Text>
-        <View style={{ alignSelf: 'center', backgroundColor: colors.white, borderRadius: 28, justifyContent: 'space-between', maxWidth: 390, minHeight: 420, overflow: 'hidden', paddingHorizontal: 24, paddingVertical: 20, position: 'relative', width: '100%' }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close notification" onPress={() => setMaintenanceVisible(false)} style={{ alignItems: 'center', height: 38, justifyContent: 'center', position: 'absolute', right: 14, top: 12, width: 38, zIndex: 2 }}>
-            <Text style={{ color: '#111111', fontFamily: fontFamilies.bold, fontSize: 32, lineHeight: 36 }}>×</Text>
-          </Pressable>
-          <View style={{ alignItems: 'center', height: 205, justifyContent: 'center', marginTop: 18 }}>
-            <Image accessibilityLabel="A cat, dog, and parrot" accessibilityIgnoresInvertColors source={require('../../assets/Component assets/hayop 1.png')} resizeMode="contain" style={{ height: 190, width: '86%' }} />
-            <View style={{ alignItems: 'center', backgroundColor: '#E5F4F2', borderColor: '#1685FF', borderWidth: 2, height: 54, justifyContent: 'center', position: 'absolute', right: '12%', top: 28, width: 54 }}>
-              <Text style={{ color: '#FF7867', fontSize: 25 }}>♥</Text>
-            </View>
-          </View>
-          <Text style={{ color: '#F36F43', fontFamily: fontFamilies.regular, fontSize: 25, lineHeight: 33, textAlign: 'center' }}>Sorry, this operation is under maintenance.</Text>
-          <Pressable accessibilityRole="button" onPress={() => setMaintenanceVisible(false)} style={{ alignItems: 'center', alignSelf: 'center', backgroundColor: '#28C875', borderRadius: 18, justifyContent: 'center', marginTop: 14, minHeight: 50, paddingHorizontal: 20, width: 105 }}>
-            <Text style={{ color: colors.white, fontFamily: fontFamilies.semibold, fontSize: 23 }}>Back</Text>
-          </Pressable>
-        </View>
+      <View style={{ backgroundColor: '#0007', flex: 1, justifyContent: 'center', padding: 24 }}>
+        <Card title="Coming soon" style={{ alignItems: 'center', maxWidth: 420, width: '100%', alignSelf: 'center' }}>
+          <Image accessibilityLabel="A cat, dog, and parrot" accessibilityIgnoresInvertColors source={require('../../assets/Component assets/hayop 1.png')} resizeMode="contain" style={{ height: 150, width: '86%' }} />
+          <Text style={[styles.bodyText, { textAlign: 'center' }]}>Sorry, this operation is under maintenance.</Text>
+          <Button label="Back" onPress={() => setMaintenanceVisible(false)} />
+          <Button label="Close" variant="text" onPress={() => setMaintenanceVisible(false)} />
+        </Card>
       </View>
     </Modal>
   </Page>;
@@ -265,26 +271,92 @@ function HomeScreen() {
 
 function PetListScreen() {
   const adopter = useAdopter();
+  const approvedListings = useApprovedPetListings();
+  const catalog = approvedListings.length ? approvedListings : pets;
   const [selected, setSelected] = useState('All');
   const [search, setSearch] = useState('');
   const [filterVisible, setFilterVisible] = useState(false);
   const [gender, setGender] = useState('Any');
   const [municipality, setMunicipality] = useState('All Cavite');
   const [ageRange, setAgeRange] = useState('Any age');
-  const filtered = pets.filter((pet) => (selected === 'All' || pet.species === selected || (selected === 'Other' && !species.includes(pet.species)))
+  const [welcomeName, setWelcomeName] = useState('');
+  const [profileMunicipality, setProfileMunicipality] = useState('');
+  useEffect(() => {
+    let isActive = true;
+    const loadHeaderProfile = async (user) => {
+      if (!user) {
+        if (isActive) {
+          setWelcomeName('');
+          setProfileMunicipality('');
+        }
+        return;
+      }
+
+      let profile = null;
+      try {
+        const { data } = await supabase.from('profiles').select('full_name, municipality').eq('id', user.id).maybeSingle();
+        profile = data;
+      } catch {
+        // Fall back to the signed-in user's auth metadata when profile access is unavailable.
+      }
+      if (!isActive) return;
+      const fullNameValue = profile?.full_name || user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || '';
+      setWelcomeName(fullNameValue.trim().split(/\s+/)[0] || '');
+      setProfileMunicipality(profile?.municipality || '');
+    };
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event !== 'INITIAL_SESSION') Promise.resolve().then(() => loadHeaderProfile(session?.user || null));
+    });
+    supabase.auth.getUser().then(({ data, error }) => {
+      if (!error) return loadHeaderProfile(data.user);
+      return undefined;
+    }).catch(() => {});
+
+    return () => {
+      isActive = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+  const filtered = catalog.filter((pet) => (selected === 'All' || pet.species === selected || (selected === 'Other' && !species.includes(pet.species)))
     && (gender === 'Any' || pet.gender === gender)
     && (municipality === 'All Cavite' || pet.location === municipality)
     && (ageRange === 'Any age' || (ageRange === 'Under 1 year' && pet.age.includes('months')) || (ageRange === '1–3 years' && ['1 year', '2 years', '3 years'].includes(pet.age)) || (ageRange === 'Over 3 years' && Number.parseInt(pet.age, 10) > 3))
     && `${pet.name} ${pet.breed} ${pet.location}`.toLowerCase().includes(search.toLowerCase()));
   return <Page>
-    <TopBar title="Pets" back />
-    <Heading title="Find a companion" subtitle="Browse pets available for adoption around Cavite." />
-    <Field label="Search pets" placeholder="Name, breed, or municipality" value={search} onChangeText={setSearch} />
-    <View style={styles.inlineBetween}><Text style={styles.bodySmall}>{filtered.length} pets found in Cavite</Text><Button label="Filter" variant="outline" onPress={() => setFilterVisible(true)} style={{ minHeight: 40 }} /></View>
-    <Chips items={species} active={selected} onSelect={setSelected} />
-    <PetGrid list={filtered} favoriteIds={adopter.favoriteIds} toggleFavorite={adopter.toggleFavorite} />
+    <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+      <View style={{ gap: 2 }}>
+        <Text style={styles.bodySmall}>Welcome</Text>
+        <Text style={styles.cardTitle}>{welcomeName || 'there'}</Text>
+        <Text style={styles.bodySmall}>⌖ {profileMunicipality ? `${profileMunicipality}, Cavite, Philippines` : 'Cavite, Philippines'}</Text>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Notifications" onPress={() => router.push('/adopter/notifications')} style={{ padding: 6 }}><Text style={{ color: colors.deep, fontSize: 20 }}>🔔</Text></Pressable>
+    </View>
+
+    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 5 }}>
+      <View style={[styles.field, { alignItems: 'center', flex: 1, flexDirection: 'row', paddingRight: 4 }]}>
+        <TextInput accessibilityLabel="Search pets" onChangeText={setSearch} onSubmitEditing={() => Keyboard.dismiss()} placeholder="Search pets" placeholderTextColor="#858B94" returnKeyType="search" style={{ color: colors.ink, flex: 1, fontFamily: fontFamilies.regular, fontSize: 14, height: '100%', padding: 0 }} value={search} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Search pets" onPress={() => Keyboard.dismiss()} style={{ alignItems: 'center', backgroundColor: colors.brand, borderRadius: 24, height: 40, justifyContent: 'center', width: 40 }}>
+          <Text style={{ color: colors.ink, fontFamily: fontFamilies.semibold, fontSize: 22, lineHeight: 26 }}>⌕</Text>
+        </Pressable>
+      </View>
+    </View>
+
+      <View style={{ alignItems: 'center', flexDirection: 'row', height: 42, justifyContent: 'space-between' }}>
+      <Image accessibilityLabel="Pets ready to find a home" accessibilityIgnoresInvertColors source={require('../../assets/Component assets/hayop 1.png')} resizeMode="contain" style={{ height: 42, width: 120 }} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Filter pets" onPress={() => setFilterVisible(true)} style={{ alignItems: 'center', height: 40, justifyContent: 'center', width: 34 }}>
+        <Svg height={24} viewBox="0 0 22 26" width={22}><Path d="M4 2.5h14v21l-7-4.5-7 4.5v-21Z" fill={colors.deep} /></Svg>
+      </Pressable>
+    </View>
+
+    <View style={{ gap: 8 }}>
+      <SectionTitle title="Categories" />
+      <Chips items={species} active={selected} onSelect={setSelected} />
+    </View>
+
+    {filtered.length ? <PetGrid list={filtered} favoriteIds={adopter.favoriteIds} toggleFavorite={adopter.toggleFavorite} compact /> : <EmptyState title="No pets found" detail="Try another search term or category." />}
     <Modal transparent animationType="slide" visible={filterVisible} onRequestClose={() => setFilterVisible(false)}>
-      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#0007' }}><View style={{ maxHeight: '75%', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, gap: 16 }}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#0007' }}><View style={{ maxHeight: '75%', backgroundColor: colors.surface, borderTopLeftRadius: 12, borderTopRightRadius: 12, padding: 16, gap: 16 }}>
         <View style={styles.inlineBetween}><Text style={styles.heading}>Filter pets</Text><Pressable accessibilityRole="button" onPress={() => setFilterVisible(false)}><Text style={styles.linkText}>Close</Text></Pressable></View>
         <Text style={styles.fieldLabel}>Gender</Text><Chips items={['Any', 'Male', 'Female']} active={gender} onSelect={setGender} />
         <Text style={styles.fieldLabel}>Age range</Text><Chips items={['Any age', 'Under 1 year', '1–3 years', 'Over 3 years']} active={ageRange} onSelect={setAgeRange} />
@@ -297,12 +369,30 @@ function PetListScreen() {
 
 function PetDetailScreen({ pet }) {
   const adopter = useAdopter();
-  const item = petById(pet);
+  const [remoteItem, setRemoteItem] = useState(null);
+  useEffect(() => {
+    let active = true;
+    if (!pet || pets.some((sample) => sample.id === pet)) return () => { active = false; };
+    async function loadListing() {
+      try {
+        const { data, error } = await supabase
+          .from('pet_listings')
+          .select('id,name,species,breed,age_months,gender,description,health_status,vaccination_status,address,city,province,pet_images(image_url,is_primary,created_at)')
+          .eq('id', pet)
+          .eq('status', 'approved')
+          .maybeSingle();
+        if (active && !error && data) setRemoteItem(mapListingToPet(data));
+      } catch { }
+    }
+    loadListing();
+    return () => { active = false; };
+  }, [pet]);
+  const item = remoteItem || petById(pet);
   const favorite = adopter.favoriteIds.includes(item.id);
   const [photoIndex, setPhotoIndex] = useState(0);
-  const photos = galleryImages[item.species] || [item.image];
+  const photos = item.photos || galleryImages[item.species] || [item.image];
   return <Page>
-    <TopBar title="Pet details" back right={<Pressable onPress={() => adopter.toggleFavorite(item.id)}><Text style={{ color: favorite ? colors.coral : colors.deep, fontSize: 23 }}>{favorite ? '♥' : '♡'}</Text></Pressable>} />
+    <TopBar title="Pet details" back right={<Pressable onPress={() => adopter.toggleFavorite(item.id)}><Text style={{ color: favorite ? colors.deep : colors.muted, fontSize: 23 }}>{favorite ? '♥' : '♡'}</Text></Pressable>} />
     <View><ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(event) => setPhotoIndex(Math.round(event.nativeEvent.contentOffset.x / event.nativeEvent.layoutMeasurement.width))} style={{ width: '100%' }}>{photos.map((photo, index) => <Image key={`${item.id}-${index}`} source={photo} resizeMode="cover" style={{ width: '100%', height: 250, borderRadius: 14 }} />)}</ScrollView><Text style={[styles.bodySmall, { textAlign: 'center', marginTop: 4 }]}>{photoIndex + 1} / {photos.length}</Text></View>
     <View style={styles.inlineBetween}><Heading title={item.name} subtitle={`${item.gender} · ${item.species} · ${item.breed} · ${item.age} · ${item.weight}`} /><Badge label="Available" tone="success" /></View>
     <Chips items={item.traits} active={item.traits[0]} />
@@ -317,7 +407,9 @@ function PetDetailScreen({ pet }) {
 
 function FavoritesScreen() {
   const adopter = useAdopter();
-  const items = pets.filter((pet) => adopter.favoriteIds.includes(pet.id));
+  const approvedListings = useApprovedPetListings();
+  const catalog = approvedListings.length ? approvedListings : pets;
+  const items = catalog.filter((pet) => adopter.favoriteIds.includes(pet.id));
   return <Page><TopBar title="Favorite companions" />{items.length ? <PetGrid list={items} favoriteIds={adopter.favoriteIds} toggleFavorite={adopter.toggleFavorite} /> : <EmptyState title="No favorites yet" detail="Save pets you like and they will appear here."><Button label="Browse pets" onPress={() => router.push('/adopter/pets')} /></EmptyState>}</Page>;
 }
 
@@ -332,22 +424,156 @@ function MapArt({ selectedPet = null }) {
   </View>;
 }
 
+const demonstrationCoordinates = [
+  { latitude: 14.20, longitude: 120.94 },
+  { latitude: 14.24, longitude: 120.98 },
+  { latitude: 14.17, longitude: 120.90 },
+  { latitude: 14.27, longitude: 120.92 },
+];
+
+const leafletHtml = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;background:#E9E2D4} .leaflet-control-attribution{font-size:10px}</style><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script></head><body><div id="map"></div><script>
+let map; const markers = new Map(); let firstUpdate = true;
+function send(message){ if(window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(message)); }
+function initialize(){
+  if(!window.L){ send({type:'error'}); return; }
+  map=L.map('map',{zoomControl:true, attributionControl:true}).setView([14.20,120.94],10);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}).addTo(map);
+  window.updatePets=function(items, selectedId){
+    const ids=new Set(items.map(item=>String(item.id)));
+    markers.forEach((marker,id)=>{if(!ids.has(id)){map.removeLayer(marker);markers.delete(id);}});
+    items.forEach(item=>{
+      const id=String(item.id); let marker=markers.get(id);
+      if(!marker){ marker=L.circleMarker([item.latitude,item.longitude],{radius:8,color:'#9A3412',weight:2,fillColor:'#EB7347',fillOpacity:0.95}).addTo(map); marker.on('click',()=>send({type:'select',id})); markers.set(id,marker); }
+      marker.setStyle({radius:id===String(selectedId)?10:8,fillColor:id===String(selectedId)?'#9A3412':'#EB7347'});
+      marker.bindTooltip(String(item.name||'Pet').replace(/[<>]/g,''),{direction:'top',offset:[0,-7]});
+    });
+    const selected=markers.get(String(selectedId));
+    if(firstUpdate&&items.length){const bounds=L.latLngBounds(items.map(item=>[item.latitude,item.longitude]));map.fitBounds(bounds,{padding:[28,28],maxZoom:13});}
+    else if(selected){map.panTo(selected.getLatLng(),{animate:true});}
+    firstUpdate=false;
+  };
+  send({type:'ready'});
+}
+initialize(); setTimeout(()=>{if(!map)send({type:'error'});},12000);
+</script></body></html>`;
+
+function MapView({ pets: mapPets, selectedId, onSelect, onError }) {
+  const webViewRef = useRef(null);
+  const [mapReady, setMapReady] = useState(false);
+  const serializedPets = JSON.stringify(mapPets.map(({ id, name, latitude, longitude }) => ({ id, name, latitude, longitude })));
+
+  useEffect(() => {
+    if (!mapReady) return;
+    const safePets = serializedPets.replace(/</g, '\\u003c');
+    webViewRef.current?.injectJavaScript(`window.updatePets&&window.updatePets(${safePets},${JSON.stringify(String(selectedId))});true;`);
+  }, [mapReady, selectedId, serializedPets]);
+
+  return <View style={{ flex: 1, overflow: 'hidden', borderRadius: 10, backgroundColor: '#E9E2D4' }}>
+    <WebView
+      ref={webViewRef}
+      source={{ html: leafletHtml }}
+      originWhitelist={['*']}
+      javaScriptEnabled
+      domStorageEnabled={false}
+      setSupportMultipleWindows={false}
+      onLoadEnd={() => {
+        const safePets = serializedPets.replace(/</g, '\\u003c');
+        webViewRef.current?.injectJavaScript(`window.updatePets&&window.updatePets(${safePets},${JSON.stringify(String(selectedId))});true;`);
+      }}
+      onMessage={(event) => {
+        try {
+          const message = JSON.parse(event.nativeEvent.data);
+          if (message.type === 'ready') setMapReady(true);
+          else if (message.type === 'select') onSelect(String(message.id));
+          else if (message.type === 'error') onError();
+        } catch { onError(); }
+      }}
+      onError={onError}
+      onHttpError={onError}
+      style={{ flex: 1, backgroundColor: '#E9E2D4' }}
+    />
+    {!mapReady ? <View pointerEvents="none" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E9E2D4' }}>
+      <ActivityIndicator color={colors.deep} />
+    </View> : null}
+  </View>;
+}
+
 function MapScreen() {
+  const [mapPets, setMapPets] = useState([]);
+  const [usingDemoPets, setUsingDemoPets] = useState(false);
+  const [listingsError, setListingsError] = useState(false);
+  const [mapError, setMapError] = useState(false);
   const [selectedId, setSelectedId] = useState(pets[0].id);
   const [filterSpecies, setFilterSpecies] = useState('All');
   const [filterGender, setFilterGender] = useState('Any');
   const [filterMunicipality, setFilterMunicipality] = useState('All Cavite');
   const [filterOpen, setFilterOpen] = useState(false);
-  const visiblePets = pets.filter((pet) => (filterSpecies === 'All' || pet.species === filterSpecies) && (filterGender === 'Any' || pet.gender === filterGender) && (filterMunicipality === 'All Cavite' || pet.location === filterMunicipality));
-  const selected = visiblePets.find((pet) => pet.id === selectedId) || visiblePets[0] || pets[0];
+  useEffect(() => {
+    let active = true;
+    async function loadMapListings() {
+      try {
+        const { data, error } = await supabase
+          .from('pet_listings')
+          .select('id,name,species,breed,age_months,gender,city,province,latitude,longitude,status,pet_images(image_url,is_primary)')
+          .eq('status', 'approved');
+        if (error) throw error;
+        const actualPets = (data || []).filter((item) => {
+          if (item.latitude == null || item.longitude == null || String(item.latitude).trim() === '' || String(item.longitude).trim() === '') return false;
+          const latitude = Number(item.latitude);
+          const longitude = Number(item.longitude);
+          return Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180;
+        }).map((item) => {
+          const image = [...(item.pet_images || [])].sort((a, b) => Number(b.is_primary) - Number(a.is_primary))[0]?.image_url;
+          const ageMonths = Number(item.age_months);
+          return {
+            id: item.id,
+            name: item.name || 'Pet listing',
+            species: item.species || 'Other',
+            breed: item.breed || 'Mixed breed',
+            age: Number.isFinite(ageMonths) && ageMonths > 0 ? (ageMonths >= 12 ? `${Math.floor(ageMonths / 12)} ${Math.floor(ageMonths / 12) === 1 ? 'year' : 'years'}` : `${ageMonths} months`) : 'Age not listed',
+            gender: item.gender || 'Not listed',
+            location: [item.city, item.province].filter(Boolean).join(', ') || 'Location not listed',
+            distance: 'Map location',
+            image: image ? { uri: image } : require('../../assets/brand-mark.png'),
+            latitude: Number(item.latitude),
+            longitude: Number(item.longitude),
+          };
+        });
+        if (!active) return;
+        setListingsError(false);
+        if (actualPets.length) {
+          setMapPets(actualPets);
+          setUsingDemoPets(false);
+          setSelectedId(String(actualPets[0].id));
+        } else {
+          setMapPets(pets.map((pet, index) => ({ ...pet, id: `demo-${pet.id}`, latitude: demonstrationCoordinates[index].latitude, longitude: demonstrationCoordinates[index].longitude })));
+          setUsingDemoPets(true);
+          setSelectedId(`demo-${pets[0].id}`);
+        }
+      } catch {
+        if (!active) return;
+        setListingsError(true);
+        setMapPets(pets.map((pet, index) => ({ ...pet, id: `demo-${pet.id}`, latitude: demonstrationCoordinates[index].latitude, longitude: demonstrationCoordinates[index].longitude })));
+        setUsingDemoPets(true);
+        setSelectedId(`demo-${pets[0].id}`);
+      }
+    }
+    loadMapListings();
+    return () => { active = false; };
+  }, []);
+  const visiblePets = mapPets.filter((pet) => (filterSpecies === 'All' || pet.species === filterSpecies) && (filterGender === 'Any' || pet.gender === filterGender) && (filterMunicipality === 'All Cavite' || pet.location.toLowerCase().includes(filterMunicipality.toLowerCase())));
+  const selected = visiblePets.find((pet) => String(pet.id) === String(selectedId)) || visiblePets[0] || mapPets[0] || pets[0];
+  const selectPet = (id) => setSelectedId(String(id));
   return <Page>
     <TopBar title="Explore nearby" />
-    <Heading title="Pets around Cavite" subtitle="Select a listing marker to preview a pet. Map data is a local prototype." />
+    <Heading title="Pets around Cavite" subtitle="Select a listing marker to preview a pet." />
     <View style={styles.inlineBetween}><Text style={styles.bodySmall}>Cavite, Philippines</Text><Button label="Filter" variant="outline" onPress={() => setFilterOpen(true)} style={{ minHeight: 40 }} /></View>
-    <View style={{ height: 370 }}><MapArt selectedPet={selected} /></View>
-    <Card><View style={{ flexDirection: 'row', gap: 12 }}><Image source={selected.image} resizeMode="cover" style={{ width: 82, height: 82, borderRadius: 10 }} /><View style={{ flex: 1, gap: 4 }}><Text style={styles.cardTitle}>{selected.name}</Text><Text style={styles.bodySmall}>{selected.breed} · {selected.age} · {selected.distance} away</Text><Text style={styles.bodySmall}>{selected.location}, Cavite</Text></View></View><Button label="View details" variant="outline" onPress={() => router.push({ pathname: '/adopter/pet-detail', params: { pet: selected.id } })} /></Card>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>{visiblePets.map((pet) => <Pressable key={pet.id} onPress={() => setSelectedId(pet.id)}><Badge label={pet.name} tone={selected.id === pet.id ? 'brand' : 'neutral'} /></Pressable>)}</ScrollView>
-    <Modal transparent animationType="slide" visible={filterOpen} onRequestClose={() => setFilterOpen(false)}><View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#0007' }}><View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, gap: 16 }}><Text style={styles.heading}>Filter map</Text><Text style={styles.fieldLabel}>Species</Text><Chips items={species} active={filterSpecies} onSelect={setFilterSpecies} /><Text style={styles.fieldLabel}>Gender</Text><Chips items={['Any', 'Male', 'Female']} active={filterGender} onSelect={setFilterGender} /><Text style={styles.fieldLabel}>Municipality</Text><Chips items={['All Cavite', 'Imus', 'Dasmariñas', 'Bacoor', 'General Trias']} active={filterMunicipality} onSelect={setFilterMunicipality} /><Button label="Apply filters" onPress={() => setFilterOpen(false)} /></View></View></Modal>
+    <View style={{ height: 370 }}><MapView pets={visiblePets} selectedId={selected.id} onSelect={selectPet} onError={() => setMapError(true)} />{mapError ? <View style={{ position: 'absolute', left: 12, right: 12, top: 12, padding: 10, borderRadius: 10, backgroundColor: colors.white }}><Text style={styles.bodySmall}>The map could not load. Check your connection and try again.</Text></View> : null}</View>
+    {usingDemoPets ? <Text accessibilityRole="text" style={styles.bodySmall}>{listingsError ? 'Listings unavailable. ' : ''}Demonstration pins only; these are not pet locations.</Text> : null}
+    {!visiblePets.length ? <Text style={styles.bodySmall}>No pets match these filters.</Text> : null}
+    <Card><View style={{ flexDirection: 'row', gap: 12 }}><Image source={selected.image} resizeMode="cover" style={{ width: 82, height: 82, borderRadius: 10 }} /><View style={{ flex: 1, gap: 4 }}><Text style={styles.cardTitle}>{selected.name}</Text><Text style={styles.bodySmall}>{selected.breed} · {selected.age}{usingDemoPets ? ` · ${selected.distance} (demo)` : ''}</Text><Text style={styles.bodySmall}>{selected.location}{usingDemoPets ? ', Cavite' : ''}</Text></View></View><Button label="View details" variant="outline" onPress={() => router.push({ pathname: '/adopter/pet-detail', params: { pet: selected.id.replace(/^demo-/, '') } })} /></Card>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>{visiblePets.map((pet) => <Pressable key={pet.id} onPress={() => selectPet(pet.id)}><Badge label={pet.name} tone={String(selected.id) === String(pet.id) ? 'brand' : 'neutral'} /></Pressable>)}</ScrollView>
+    <Modal transparent animationType="slide" visible={filterOpen} onRequestClose={() => setFilterOpen(false)}><View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#0007' }}><View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 12, borderTopRightRadius: 12, padding: 16, gap: 16 }}><Text style={styles.heading}>Filter map</Text><Text style={styles.fieldLabel}>Species</Text><Chips items={species} active={filterSpecies} onSelect={setFilterSpecies} /><Text style={styles.fieldLabel}>Gender</Text><Chips items={['Any', 'Male', 'Female']} active={filterGender} onSelect={setFilterGender} /><Text style={styles.fieldLabel}>Municipality</Text><Chips items={['All Cavite', 'Imus', 'Dasmariñas', 'Bacoor', 'General Trias']} active={filterMunicipality} onSelect={setFilterMunicipality} /><Button label="Apply filters" onPress={() => setFilterOpen(false)} /></View></View></Modal>
   </Page>;
 }
 
@@ -526,7 +752,7 @@ function AdoptionGuidelineIcon({ type, color }) {
     );
   }
 
-  return <Text style={{ color, fontFamily: fontFamilies.semibold, fontSize: 23, lineHeight: 25 }}>♥</Text>;
+  return <Text style={{ color, fontFamily: fontFamilies.semibold, fontSize: 19.5, lineHeight: 22 }}>♥</Text>;
 }
 
 function BeforeYouAdoptScreen() {
@@ -537,36 +763,35 @@ function BeforeYouAdoptScreen() {
       title: 'Daily food & care',
       detail: 'Provide fresh water, balanced meals,\nand a clean, comfortable resting place.',
       icon: 'paw',
-      background: '#FFF0E8',
-      color: '#F36F43',
+      background: colors.surface,
+      color: colors.deep,
     },
     {
       title: 'Keep them healthy',
       detail: 'Arrange vet visits, vaccinations, and\nparasite prevention with your vet.',
       icon: 'health',
-      background: '#F1EBFA',
-      color: '#F36F43',
+      background: colors.white,
+      color: colors.deep,
     },
     {
       title: 'A safe, active home',
       detail: 'Offer a secure home, daily exercise,\nplaytime, and gentle training.',
       icon: 'home',
-      background: '#E8F5EF',
-      color: '#FF7043',
+      background: colors.surface,
+      color: colors.deep,
     },
     {
       title: 'A lifelong commitment',
       detail: 'Plan for time and costs. Never abandon\nyour pet; seek help if care gets difficult.',
       icon: 'heart',
-      background: '#EAF3FB',
-      color: '#F36F43',
+      background: colors.white,
+      color: colors.deep,
     },
   ];
 
   return (
     <Page
-      style={{ backgroundColor: '#FFFFFF' }}
-      contentStyle={{ alignSelf: 'center', maxWidth: 390, paddingBottom: 12, paddingHorizontal: 20, paddingTop: 14, rowGap: 0, width: '100%' }}
+      contentStyle={{ paddingBottom: 32, paddingHorizontal: 24, paddingTop: 20, rowGap: 18 }}
     >
       <View style={{ alignItems: 'center' }}>
         <Image
@@ -585,12 +810,7 @@ function BeforeYouAdoptScreen() {
         />
       </View>
 
-      <Text style={{ color: '#F36F43', fontFamily: fontFamilies.semibold, fontSize: 22.05, lineHeight: 29.4, marginTop: 22, textAlign: 'center' }}>
-        Before You Adopt
-      </Text>
-      <Text style={{ color: '#716B70', fontFamily: fontFamilies.regular, fontSize: 11.03, lineHeight: 16.8, marginTop: 2, textAlign: 'center' }}>
-        Please read these responsible pet ownership rules.
-      </Text>
+      <Heading title="Before You Adopt" subtitle="Please read these responsible pet ownership rules." />
 
       <Image
         accessibilityLabel="A group of pets"
@@ -600,18 +820,18 @@ function BeforeYouAdoptScreen() {
         style={{ alignSelf: 'center', height: 56, marginTop: 14, width: 112 }}
       />
 
-      <View style={{ gap: 8, marginTop: 15 }}>
+      <View style={{ gap: 12 }}>
         {guidelines.map((item) => (
           <View
             key={item.title}
-            style={{ alignItems: 'center', backgroundColor: item.background, borderRadius: 13, flexDirection: 'row', gap: 13, minHeight: 65, paddingHorizontal: 12, paddingVertical: 9 }}
+            style={{ alignItems: 'center', backgroundColor: item.background, borderColor: colors.line, borderRadius: 12, borderWidth: 1, flexDirection: 'row', gap: 13, minHeight: 72, paddingHorizontal: 16, paddingVertical: 12 }}
           >
             <View style={{ alignItems: 'center', justifyContent: 'center', width: 24 }}>
               <AdoptionGuidelineIcon color={item.color} type={item.icon} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ color: '#37333A', fontFamily: fontFamilies.semibold, fontSize: 12.08, lineHeight: 16.8 }}>{item.title}</Text>
-              <Text style={{ color: '#6F6970', fontFamily: fontFamilies.regular, fontSize: 10.5, lineHeight: 13.65 }}>{item.detail}</Text>
+              <Text style={styles.cardTitle}>{item.title}</Text>
+              <Text style={styles.bodySmall}>{item.detail}</Text>
             </View>
           </View>
         ))}
@@ -621,12 +841,12 @@ function BeforeYouAdoptScreen() {
         accessibilityRole="checkbox"
         accessibilityState={{ checked }}
         onPress={() => setChecked((value) => !value)}
-        style={{ alignItems: 'center', backgroundColor: '#FFF8F4', borderRadius: 11, flexDirection: 'row', gap: 9, marginTop: 7, minHeight: 42, paddingHorizontal: 10, paddingVertical: 6 }}
+        style={{ alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 12, borderWidth: 1, flexDirection: 'row', gap: 12, minHeight: 54, paddingHorizontal: 16, paddingVertical: 10 }}
       >
-        <View style={{ alignItems: 'center', backgroundColor: checked ? '#F36F43' : '#FFFFFF', borderColor: checked ? '#F36F43' : '#9E9A9A', borderRadius: 4, borderWidth: 1, height: 20, justifyContent: 'center', width: 20 }}>
-          {checked ? <Text style={{ color: '#FFFFFF', fontFamily: fontFamilies.bold, fontSize: 14.7, lineHeight: 17.85 }}>✓</Text> : null}
+        <View style={{ alignItems: 'center', backgroundColor: checked ? colors.brand : colors.white, borderColor: checked ? colors.deep : colors.line, borderRadius: 5, borderWidth: 1, height: 22, justifyContent: 'center', width: 22 }}>
+          {checked ? <Text style={{ color: colors.deep, fontFamily: fontFamilies.bold, fontSize: 14, lineHeight: 18 }}>✓</Text> : null}
         </View>
-        <Text style={{ color: '#49444A', flex: 1, fontFamily: fontFamilies.regular, fontSize: 10.5, lineHeight: 14.7 }}>
+        <Text style={[styles.bodyText, { flex: 1 }]}>
           I have read and agree to follow{ '\n' }these responsibilities.
         </Text>
       </Pressable>
@@ -636,12 +856,12 @@ function BeforeYouAdoptScreen() {
         accessibilityState={{ disabled: !checked }}
         disabled={!checked}
         onPress={() => { adopter.completeIntro(); router.replace('/adopter'); }}
-        style={{ alignItems: 'center', alignSelf: 'center', backgroundColor: checked ? '#FAA464' : '#D3D0CE', borderRadius: 28, elevation: 3, height: 47, justifyContent: 'center', marginTop: 9, shadowColor: '#000000', shadowOffset: { height: 2, width: 0 }, shadowOpacity: 0.22, shadowRadius: 2, width: 151 }}
+        style={{ alignItems: 'center', alignSelf: 'center', backgroundColor: checked ? colors.brand : '#E5E7EB', borderRadius: 24, elevation: checked ? 2 : 0, height: 48, justifyContent: 'center', marginTop: 0, shadowColor: '#000000', shadowOffset: { height: 2, width: 0 }, shadowOpacity: checked ? 0.14 : 0, shadowRadius: 2, width: 180 }}
       >
-        <Text style={{ color: checked ? '#FFFFFF' : '#696563', fontFamily: fontFamilies.semibold, fontSize: 16.8 }}>Continue</Text>
+        <Text style={{ color: checked ? colors.ink : '#6B7280', fontFamily: fontFamilies.semibold, fontSize: 14 }}>Continue</Text>
       </Pressable>
 
-      <Text style={{ color: '#777178', fontFamily: fontFamilies.regular, fontSize: 9.45, lineHeight: 13.65, marginTop: 11, textAlign: 'center' }}>
+      <Text style={[styles.bodySmall, { textAlign: 'center' }]}>
         This is a general guide, not legal advice. Check your local{ '\n' }veterinary office for local rules.
       </Text>
     </Page>

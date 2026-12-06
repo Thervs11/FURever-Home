@@ -79,6 +79,9 @@ async function ensureProfile(user, profile) {
 export function getEmailAuthErrorMessage(error) {
   if (error?.code === 'invalid_credentials') return 'The email or password is incorrect.';
   if (error?.code === 'email_not_confirmed') return 'Please verify your email before logging in.';
+  if (error?.code === 'over_email_send_rate_limit' || /email rate limit exceeded/i.test(error?.message || '')) {
+    return 'Supabase temporarily blocked the verification email because the project email quota was reached. Your account may already exist. Check your inbox, then sign in after verifying; otherwise wait for the quota to reset or contact support.';
+  }
   if (error?.code === 'weak_password') return error.message || 'Choose a stronger password.';
   if (error?.code === 'user_already_exists' || error?.code === 'email_exists') {
     return 'An account already exists for this email. Try logging in instead.';
@@ -93,6 +96,9 @@ export async function signUpWithEmail({ email, password, profile }) {
   const { data, error } = await supabase.auth.signUp({
     email: normalizedEmail,
     password,
+    options: {
+      emailRedirectTo: 'furever-home://verify-email',
+    },
   });
 
   if (error) throw error;
