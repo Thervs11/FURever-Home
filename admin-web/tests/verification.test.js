@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { loadPendingVerificationRequest, loadPendingVerifications, loadVerificationDocuments } from '../src/verification-data.js';
+import { loadPendingVerificationRequest, loadPendingVerifications, loadVerificationDocuments, reviewVerificationRequest } from '../src/verification-data.js';
 import { renderVerificationQueue, renderVerificationReview, verificationReviewHash, verificationStatus } from '../src/verification-view.js';
 
 function makeClient({ requests = [], requestError = null, rpc = async () => ({ data: [], error: null }) } = {}) {
@@ -62,6 +62,46 @@ const matchingDocuments = {
   back_object_path: 'private/back.jpg',
   selfie_object_path: 'private/selfie.jpg',
 };
+
+function makeReviewClient({
+  role = true,
+  userId = 'admin-uuid-1',
+  pendingId = 'request-1',
+  updateError = null,
+  updateId = 'request-1',
+  authWait = null,
+} = {}) {
+  const calls = { user: 0, rpc: [], queries: [], updates: [] };
+  const client = {
+    auth: {
+      async getUser() {
+        calls.user += 1;
+        if (authWait) await authWait;
+        return { data: { user: { id: userId } }, error: null };
+      },
+    },
+    async rpc(name, params) {
+      calls.rpc.push({ name, params });
+      return { data: role, error: null };
+    },
+    from(table) {
+      const query = { table, filters: [], mode: 'select' };
+      calls.queries.push(query);
+      return {
+        select(fields) { query.fields = fields; return this; },
+        update(values) { query.mode = 'update'; query.values = values; calls.updates.push(query); return this; },
+        eq(column, value) { query.filters.push([column, value]); return this; },
+        async maybeSingle() {
+          if (query.mode === 'select') {
+            return { data: pendingId === query.filters.find(([column]) => column === 'id')?.[1] ? { id: pendingId } : null, error: null };
+          }
+          return { data: updateError || updateId !== query.filters.find(([column]) => column === 'id')?.[1] ? null : { id: updateId }, error: updateError };
+        },
+      };
+    },
+  };
+  return { client, calls };
+}
 
 test('loads only pending verification metadata and resolves applicants through the Admin directory RPC', async () => {
   const requests = [{ id: 'request-1', user_id: 'user-101', status: 'pending', created_at: '2026-01-02T00:00:00Z' }];
@@ -250,4 +290,111 @@ test('the general queue does not retrieve document metadata, paths, or signed UR
   assert.match(appSource, /if \(page !== 'verification-review' \|\| !selectedVerificationId\) return/);
   assert.match(verificationSource, /export async function loadPendingVerifications/);
   assert.doesNotMatch(renderVerificationQueue({ state: 'success', requests: [{ id: 'request-1', user_id: 'user-1', status: 'pending' }] }), /object_path|signed\.example/);
+});
+
+test('approves a pending request with the authenticated Admin ID, timestamp, and pending-only filter', async () => {
+  const { client, calls } = makeReviewClient();
+  const reviewedAt = '2026-12-07T08:30:00.000Z';
+  const result = await reviewVerificationRequest(client, {
+    requestId: 'request-1', decision: 'approved', now: () => new Date(reviewedAt),
+  });
+  assert.deepEqual(result, { state: 'success', requestId: 'request-1', decision: 'approved' });
+  assert.deepEqual(calls.updates[0].values, {
+    status: 'approved', reviewed_by: 'admin-uuid-1', reviewed_at: reviewedAt, rejection_reason: null,
+  });
+  assert.deepEqual(calls.updates[0].filters, [['id', 'request-1'], ['status', 'pending']]);
+  assert.deepEqual(calls.rpc, [{ name: 'has_role', params: { _role: 'admin' } }]);
+});
+
+test('rejects a pending request with a trimmed non-empty reason and the authenticated Admin ID', async () => {
+  const { client, calls } = makeReviewClient({ userId: 'admin-uuid-7' });
+  const result = await reviewVerificationRequest(client, {
+    requestId: 'request-1', decision: 'rejected', rejectionReason: '  Photo is unclear  ',
+    now: () => new Date('2026-12-07T08:31:00.000Z'),
+  });
+  assert.equal(result.state, 'success');
+  assert.deepEqual(calls.updates[0].values, {
+    status: 'rejected', reviewed_by: 'admin-uuid-7', reviewed_at: '2026-12-07T08:31:00.000Z', rejection_reason: 'Photo is unclear',
+  });
+});
+
+test('requires a trimmed rejection reason before making any Supabase calls', async () => {
+  for (const rejectionReason of ['', ' \t  \n']) {
+    const { client, calls } = makeReviewClient();
+    const result = await reviewVerificationRequest(client, { requestId: 'request-1', decision: 'rejected', rejectionReason });
+    assert.equal(result.state, 'error');
+    assert.equal(result.code, 'reason_required');
+    assert.equal(calls.user, 0);
+    assert.equal(calls.updates.length, 0);
+  }
+});
+
+test('fails closed for non-Admins and never trusts a client role value', async () => {
+  const { client, calls } = makeReviewClient({ role: false, userId: 'manager-uuid' });
+  const result = await reviewVerificationRequest(client, { requestId: 'request-1', decision: 'approved', role: 'admin' });
+  assert.equal(result.state, 'error');
+  assert.equal(result.code, 'authorization');
+  assert.deepEqual(calls.rpc, [{ name: 'has_role', params: { _role: 'admin' } }]);
+  assert.equal(calls.updates.length, 0);
+});
+
+test('reports update failures and requests that are missing or already reviewed as failures', async () => {
+  const failedUpdate = makeReviewClient({ updateError: { code: '42501' } });
+  const failed = await reviewVerificationRequest(failedUpdate.client, { requestId: 'request-1', decision: 'approved' });
+  assert.equal(failed.state, 'error');
+  assert.equal(failed.code, 'database');
+
+  const noLongerPending = makeReviewClient({ pendingId: null });
+  const missing = await reviewVerificationRequest(noLongerPending.client, { requestId: 'request-1', decision: 'approved' });
+  assert.equal(missing.state, 'error');
+  assert.equal(missing.code, 'not_pending');
+  assert.equal(noLongerPending.calls.updates.length, 0);
+
+  const reviewedBetweenCheckAndUpdate = makeReviewClient({ updateId: null });
+  const concurrentReview = await reviewVerificationRequest(reviewedBetweenCheckAndUpdate.client, { requestId: 'request-1', decision: 'approved' });
+  assert.equal(concurrentReview.state, 'error');
+  assert.equal(concurrentReview.code, 'not_pending');
+});
+
+test('prevents repeated submissions while a review is processing', async () => {
+  let releaseAuth;
+  const authWait = new Promise((resolve) => { releaseAuth = resolve; });
+  const { client, calls } = makeReviewClient({ authWait });
+  const firstSubmission = reviewVerificationRequest(client, { requestId: 'request-1', decision: 'approved' });
+  const repeatedSubmission = await reviewVerificationRequest(client, { requestId: 'request-1', decision: 'approved' });
+  assert.equal(repeatedSubmission.state, 'busy');
+  assert.equal(calls.user, 1);
+  releaseAuth();
+  assert.equal((await firstSubmission).state, 'success');
+});
+
+test('review screen exposes labeled actions, confirmation, and processing states; success refreshes queue and Overview', async () => {
+  const view = renderVerificationReview('request-1', {
+    state: 'success', documents: { front: {}, back: {}, selfie: {} },
+  }, { state: 'processing' });
+  assert.match(view, /data-review-action="approved" disabled/);
+  assert.match(view, /data-review-action="rejected" disabled/);
+  assert.match(view, /data-rejection-reason/);
+  assert.match(view, /Saving review decision/);
+  const staleView = renderVerificationReview('request-1', {
+    state: 'success', documents: { front: {}, back: {}, selfie: {} },
+  }, { state: 'stale', message: 'This request is no longer pending.' });
+  assert.match(staleView, /Return to queue/);
+  assert.doesNotMatch(staleView, /data-review-action=/);
+
+  const appSource = await readFile(new URL('../app.js', import.meta.url), 'utf8');
+  const dataSource = await readFile(new URL('../src/overview-data.js', import.meta.url), 'utf8');
+  assert.match(appSource, /window\.confirm\('Reject this verification request/);
+  assert.match(appSource, /if \(next === 'verification'\) void refreshVerifications\(\)/);
+  assert.match(appSource, /refreshOverview\(\{ force: true, background: true \}\)/);
+  assert.match(appSource, /result\.code === 'not_pending'/);
+  assert.match(dataSource, /countRows\(client, 'verification_requests', 'id', 'pending'\)/);
+});
+
+test('does not attempt audit writes without an established insert permission', async () => {
+  const overviewSource = await readFile(new URL('../src/overview-data.js', import.meta.url), 'utf8');
+  const appSource = await readFile(new URL('../app.js', import.meta.url), 'utf8');
+  assert.match(overviewSource, /\.from\('audit_logs'\)\s*\.select\('action,target_type,created_at'\)/);
+  assert.doesNotMatch(overviewSource, /\.from\(['"]audit_logs['"]\)\s*\.insert\(/);
+  assert.doesNotMatch(appSource, /\.from\(['"]audit_logs['"]\)\s*\.insert\(/);
 });

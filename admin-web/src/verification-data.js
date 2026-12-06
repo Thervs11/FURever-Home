@@ -124,6 +124,7 @@ export async function loadPendingVerificationRequest(client, requestId) {
 
 const DOCUMENT_BUCKET = 'verification-documents';
 const SIGNED_URL_TTL_SECONDS = 60;
+const inFlightVerificationReviews = new Set();
 const DOCUMENT_PATH_FIELDS = [
   ['front', 'front_object_path'],
   ['back', 'back_object_path'],
@@ -187,4 +188,104 @@ export async function loadVerificationDocuments(client, request) {
 
   const succeeded = Object.values(documents).filter((document) => document.state === 'success').length;
   return { state: succeeded === Object.keys(documents).length ? 'success' : 'partial', documents };
+}
+
+function reviewActionError(error) {
+  if (error?.code === '42501' || error?.status === 403) {
+    return 'Supabase denied this review action. Confirm this session has Admin access.';
+  }
+  if (error?.name === 'AuthSessionMissingError' || error?.status === 401) {
+    return 'Your Admin session has expired. Sign in again before reviewing this request.';
+  }
+  return 'Could not save this review action. Retry in a moment.';
+}
+
+export async function reviewVerificationRequest(client, { requestId, decision, rejectionReason = '', now = () => new Date() }) {
+  if (!requestId || !['approved', 'rejected'].includes(decision)) {
+    return { state: 'error', code: 'invalid_action', message: 'The selected review action is invalid.' };
+  }
+  const trimmedReason = typeof rejectionReason === 'string' ? rejectionReason.trim() : '';
+  if (decision === 'rejected' && !trimmedReason) {
+    return { state: 'error', code: 'reason_required', message: 'Enter a rejection reason before submitting.' };
+  }
+  if (inFlightVerificationReviews.has(requestId)) {
+    return { state: 'busy', message: 'A review action is already processing for this request.' };
+  }
+
+  inFlightVerificationReviews.add(requestId);
+  try {
+    let user;
+    try {
+      const { data, error } = await client.auth.getUser();
+      if (error || !data?.user?.id) {
+        return { state: 'error', code: 'auth', message: reviewActionError(error || { status: 401 }) };
+      }
+      user = data.user;
+    } catch (error) {
+      return { state: 'error', code: 'auth', message: reviewActionError(error) };
+    }
+
+    let roleResult;
+    try {
+      roleResult = await client.rpc('has_role', { _role: 'admin' });
+    } catch (error) {
+      return { state: 'error', code: 'authorization', message: reviewActionError(error) };
+    }
+    if (roleResult?.error || roleResult?.data !== true) {
+      return {
+        state: 'error',
+        code: 'authorization',
+        message: roleResult?.error ? reviewActionError(roleResult.error) : 'Access denied. Only an authenticated Admin can review verification requests.',
+      };
+    }
+
+    let pendingResult;
+    try {
+      pendingResult = await client
+        .from('verification_requests')
+        .select('id')
+        .eq('id', requestId)
+        .eq('status', 'pending')
+        .maybeSingle();
+    } catch (error) {
+      return { state: 'error', code: 'database', message: reviewActionError(error) };
+    }
+    if (pendingResult?.error) return { state: 'error', code: 'database', message: reviewActionError(pendingResult.error) };
+    if (pendingResult?.data?.id !== requestId) {
+      return { state: 'error', code: 'not_pending', message: 'This request is no longer pending. Another Admin may have reviewed it.' };
+    }
+
+    let reviewedAt;
+    try {
+      reviewedAt = now().toISOString();
+    } catch {
+      return { state: 'error', code: 'timestamp', message: 'Could not create a review timestamp. Retry in a moment.' };
+    }
+    const values = {
+      status: decision,
+      reviewed_by: user.id,
+      reviewed_at: reviewedAt,
+      rejection_reason: decision === 'rejected' ? trimmedReason : null,
+    };
+
+    let updateResult;
+    try {
+      updateResult = await client
+        .from('verification_requests')
+        .update(values)
+        .eq('id', requestId)
+        .eq('status', 'pending')
+        .select('id')
+        .maybeSingle();
+    } catch (error) {
+      return { state: 'error', code: 'database', message: reviewActionError(error) };
+    }
+    if (updateResult?.error) return { state: 'error', code: 'database', message: reviewActionError(updateResult.error) };
+    if (updateResult?.data?.id !== requestId) {
+      return { state: 'error', code: 'not_pending', message: 'This request is no longer pending. Another Admin may have reviewed it.' };
+    }
+    return { state: 'success', requestId, decision };
+  } finally {
+    inFlightVerificationReviews.delete(requestId);
+  }
 }

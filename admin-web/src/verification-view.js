@@ -52,7 +52,7 @@ export function renderVerificationQueue(queue) {
   return `<div class="table-card users-table-card"><div class="table-scroll">${contents}</div><div class="table-foot"><span>${safe(count)}</span><span>Identity documents are not loaded in this queue</span></div></div>`;
 }
 
-export function renderVerificationReview(requestId, state = { state: 'loading' }) {
+export function renderVerificationReview(requestId, state = { state: 'loading' }, actionState = { state: 'idle' }, rejectionReason = '') {
   if (!requestId) {
     return '<section class="detail-card"><div class="overview-state">Select a request from the pending verification queue.</div></section>';
   }
@@ -77,5 +77,8 @@ export function renderVerificationReview(requestId, state = { state: 'loading' }
   const error = state.state === 'error'
     ? `<div class="overview-state users-error" role="alert">${safe(state.message || 'Could not load verification documents.')}<br /><button class="button button-outline" type="button" data-document-retry>Retry</button></div>`
     : '';
-  return `<section class="detail-card verification-review-card"><div class="verification-review-heading"><div><h2>Identity documents</h2><p>Secure previews expire after 60 seconds. Reload a preview if it expires.</p></div>${state.state === 'success' ? '<button class="button button-outline" type="button" data-document-retry>Refresh previews</button>' : ''}</div>${error}${partial}<div class="verification-document-grid">${cards}</div></section>`;
+  const actions = ['success', 'partial'].includes(state.state)
+    ? `<section class="verification-actions" aria-labelledby="verification-actions-title"><div><h2 id="verification-actions-title">Review decision</h2><p>Only an authorized Admin can submit this decision.</p></div>${actionState.state === 'error' || actionState.state === 'stale' ? `<div class="overview-state users-error" role="alert">${safe(actionState.message)}</div>` : ''}${actionState.state === 'stale' ? '<button class="button button-outline" type="button" data-go="verification">Return to queue</button>' : `${actionState.state === 'processing' ? '<div class="overview-state" role="status">Saving review decision…</div>' : ''}<label class="field-label" for="verification-rejection-reason">Rejection reason</label><textarea id="verification-rejection-reason" class="review-notes" data-rejection-reason rows="3" placeholder="Explain why this verification request is being rejected" ${actionState.state === 'processing' ? 'disabled' : ''}>${safe(rejectionReason)}</textarea><p class="field-hint">Required when rejecting a request.</p><div class="verification-action-buttons"><button class="button button-primary" type="button" data-review-action="approved" ${actionState.state === 'processing' ? 'disabled' : ''}>Approve</button><button class="button button-danger" type="button" data-review-action="rejected" ${actionState.state === 'processing' ? 'disabled' : ''}>Reject</button></div>`}</section>`
+    : '';
+  return `<section class="detail-card verification-review-card"><div class="verification-review-heading"><div><h2>Identity documents</h2><p>Secure previews expire after 60 seconds. Reload a preview if it expires.</p></div>${state.state === 'success' ? '<button class="button button-outline" type="button" data-document-retry>Refresh previews</button>' : ''}</div>${error}${partial}${actions}<div class="verification-document-grid">${cards}</div></section>`;
 }

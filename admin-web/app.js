@@ -2,7 +2,7 @@ import { loadOverviewData } from './src/overview-data.js';
 import { renderOverviewMetric } from './src/overview-view.js';
 import { loadAdminUsers, USER_PAGE_SIZE } from './src/users-data.js';
 import { renderUserDetails, renderUsersTable } from './src/users-view.js';
-import { loadPendingVerificationRequest, loadPendingVerifications, loadVerificationDocuments } from './src/verification-data.js';
+import { loadPendingVerificationRequest, loadPendingVerifications, loadVerificationDocuments, reviewVerificationRequest } from './src/verification-data.js';
 import { renderVerificationQueue, renderVerificationReview, verificationReviewHash, verificationStatus } from './src/verification-view.js';
 import { supabase } from './src/lib/supabase.js';
 
@@ -32,6 +32,8 @@ let verificationRequest = 0;
 let selectedVerificationId = null;
 let verificationDocumentRequest = 0;
 let verificationDocumentData = { state: 'loading' };
+let verificationActionData = { state: 'idle' };
+let verificationRejectionReason = '';
 
 const modules = [
   { id: 'adoptions', icon: '▤', title: 'Adoption monitoring', description: 'Live adoption records are not connected.' },
@@ -61,6 +63,8 @@ function go(next, preserveHash = false) {
   if (next !== 'verification-review') {
     verificationDocumentRequest += 1;
     verificationDocumentData = { state: 'loading' };
+    verificationActionData = { state: 'idle' };
+    verificationRejectionReason = '';
   }
   page = next;
   if (!preserveHash) history.replaceState(null, '', `#${next}`);
@@ -104,14 +108,14 @@ function overviewPage() {
       <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Review totals</h2><p class="panel-subtitle">Current database counts</p></div></div><div class="queue-list"><div class="queue-item"><span class="activity-icon">✓</span><div class="queue-item-copy"><strong>${countText(overviewData.pendingVerifications)} pending ID checks</strong>${countNote(overviewData.pendingVerifications)}</div><button class="tiny-link" data-go="verification">Open ID verification</button></div><div class="queue-item"><span class="activity-icon">◇</span><div class="queue-item-copy"><strong>${countText(overviewData.pendingListings)} pending listings</strong>${countNote(overviewData.pendingListings)}</div><button class="tiny-link" data-go="listings">Open listings</button></div><div class="queue-item"><span class="activity-icon">!</span><div class="queue-item-copy"><strong>${countText(overviewData.totalReports)} total reports</strong>${countNote(overviewData.totalReports)}</div><button class="tiny-link" data-go="reports">Open reports</button></div></div></section></div>`;
 }
 
-function refreshOverview({ force = false } = {}) {
-  if (page !== 'overview') return;
+function refreshOverview({ force = false, background = false } = {}) {
+  if (page !== 'overview' && !background) return;
   if (overviewPromise && !force) return overviewPromise;
   const version = ++overviewRequest;
   overviewData = emptyOverviewData();
   const verificationCount = document.getElementById('pending-verification-nav-count');
   if (verificationCount) verificationCount.hidden = true;
-  render();
+  if (page === 'overview') render();
   overviewPromise = loadOverviewData(supabase).then((data) => {
     if (version !== overviewRequest) return;
     overviewData = data;
@@ -144,6 +148,8 @@ window.addEventListener('admin-session-ended', () => {
   verificationData = { state: 'loading', requests: [], applicantError: null };
   selectedVerificationId = null;
   verificationDocumentData = { state: 'loading' };
+  verificationActionData = { state: 'idle' };
+  verificationRejectionReason = '';
   usersQuery.search = '';
   usersQuery.role = '';
   usersQuery.offset = 0;
@@ -174,7 +180,7 @@ function verificationPage() {
 }
 
 function verificationReviewPage() {
-  return `${heading('TRUST & SAFETY', 'Verification review', selectedVerificationId ? 'Review the identity documents for this pending request.' : 'No verification request is selected.', '<button class="button button-outline" data-go="verification">Back to queue</button>')}${renderVerificationReview(selectedVerificationId, verificationDocumentData)}`;
+  return `${heading('TRUST & SAFETY', 'Verification review', selectedVerificationId ? 'Review the identity documents for this pending request.' : 'No verification request is selected.', '<button class="button button-outline" data-go="verification">Back to queue</button>')}${renderVerificationReview(selectedVerificationId, verificationDocumentData, verificationActionData, verificationRejectionReason)}`;
 }
 
 async function refreshVerifications() {
@@ -192,6 +198,7 @@ async function refreshVerificationDocuments() {
   if (page !== 'verification-review' || !selectedVerificationId) return;
   const version = ++verificationDocumentRequest;
   verificationDocumentData = { state: 'loading' };
+  verificationActionData = { state: 'idle' };
   render();
   const requestResult = await loadPendingVerificationRequest(supabase, selectedVerificationId);
   if (version !== verificationDocumentRequest || page !== 'verification-review') return;
@@ -203,6 +210,38 @@ async function refreshVerificationDocuments() {
   const result = await loadVerificationDocuments(supabase, requestResult.request);
   if (version !== verificationDocumentRequest || page !== 'verification-review') return;
   verificationDocumentData = result;
+  render();
+}
+
+async function submitVerificationReview(decision) {
+  if (page !== 'verification-review' || !selectedVerificationId || verificationActionData.state === 'processing') return;
+  const rejectionReason = verificationRejectionReason.trim();
+  if (decision === 'rejected' && !rejectionReason) {
+    verificationActionData = { state: 'error', message: 'Enter a rejection reason before submitting.' };
+    render();
+    return;
+  }
+  if (decision === 'rejected' && !window.confirm('Reject this verification request with the reason provided?')) return;
+
+  const requestId = selectedVerificationId;
+  verificationRejectionReason = rejectionReason;
+  verificationActionData = { state: 'processing' };
+  render();
+  const result = await reviewVerificationRequest(supabase, { requestId, decision, rejectionReason });
+  if (result.state === 'success') {
+    setToast(decision === 'approved' ? 'Verification request approved.' : 'Verification request rejected.');
+    if (page === 'verification-review' && selectedVerificationId === requestId) go('verification');
+    else if (page === 'verification') void refreshVerifications();
+    void refreshOverview({ force: true, background: true });
+    return;
+  }
+  if (page !== 'verification-review' || selectedVerificationId !== requestId) return;
+  if (result.code === 'not_pending') {
+    verificationActionData = { state: 'stale', message: result.message };
+    void refreshOverview({ force: true, background: true });
+  } else {
+    verificationActionData = { state: 'error', message: result.message || 'Could not save this review action. Retry in a moment.' };
+  }
   render();
 }
 
@@ -281,6 +320,8 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('[data-users-retry]')) { void refreshUsers({ reset: true }); return; }
   if (event.target.closest('[data-verification-retry]')) { void refreshVerifications(); return; }
   if (event.target.closest('[data-document-retry]')) { void refreshVerificationDocuments(); return; }
+  const reviewAction = event.target.closest('[data-review-action]');
+  if (reviewAction) { void submitVerificationReview(reviewAction.dataset.reviewAction); return; }
   const verificationReviewButton = event.target.closest('[data-verification-review]');
   if (verificationReviewButton) {
     selectedVerificationId = verificationReviewButton.dataset.verificationReview;
@@ -336,6 +377,10 @@ content.addEventListener('error', (event) => {
 }, true);
 
 document.addEventListener('input', (event) => {
+  if (event.target.matches('[data-rejection-reason]')) {
+    verificationRejectionReason = event.target.value;
+    return;
+  }
   if (event.target.id !== 'users-search') return;
   const search = event.target.value;
   clearTimeout(usersSearchTimer);
