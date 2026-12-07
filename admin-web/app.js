@@ -4,8 +4,8 @@ import { loadAdminUsers, USER_PAGE_SIZE } from './src/users-data.js';
 import { renderUserDetails, renderUsersTable } from './src/users-view.js';
 import { loadPendingVerificationRequest, loadPendingVerifications, loadVerificationDocuments, reviewVerificationRequest } from './src/verification-data.js';
 import { renderVerificationQueue, renderVerificationReview, verificationReviewHash, verificationStatus } from './src/verification-view.js';
-import { LISTING_PAGE_SIZE, loadAdminListings } from './src/listings-data.js';
-import { listingQueueStatus, renderListingsQueue } from './src/listings-view.js';
+import { LISTING_PAGE_SIZE, loadAdminListingDetail, loadAdminListings } from './src/listings-data.js';
+import { listingDetailHash, listingQueueStatus, renderListingDetail, renderListingsQueue } from './src/listings-view.js';
 import { supabase } from './src/lib/supabase.js';
 
 let page = 'overview';
@@ -40,6 +40,9 @@ const listingsQuery = { search: '', status: '', limit: LISTING_PAGE_SIZE, offset
 let listingsData = { state: 'loading', listings: [], totalCount: null, limit: LISTING_PAGE_SIZE, offset: 0 };
 let listingsRequest = 0;
 let listingsSearchTimer;
+let selectedListingId = null;
+let listingDetailRequest = 0;
+let listingDetailData = { state: 'loading' };
 
 const modules = [
   { id: 'adoptions', icon: '▤', title: 'Adoption monitoring', description: 'Live adoption records are not connected.' },
@@ -72,6 +75,11 @@ function go(next, preserveHash = false) {
     verificationActionData = { state: 'idle' };
     verificationRejectionReason = '';
   }
+  if (next !== 'listing-review') {
+    listingDetailRequest += 1;
+    listingDetailData = { state: 'loading' };
+    selectedListingId = null;
+  }
   page = next;
   if (!preserveHash) history.replaceState(null, '', `#${next}`);
   render();
@@ -79,6 +87,7 @@ function go(next, preserveHash = false) {
   if (next === 'users') void refreshUsers();
   if (next === 'verification') void refreshVerifications();
   if (next === 'listings') void refreshListings();
+  if (next === 'listing-review') void refreshListingDetail();
   if (next === 'verification-review') void refreshVerificationDocuments();
   document.getElementById('sidebar').classList.remove('open');
   window.scrollTo(0, 0);
@@ -151,6 +160,7 @@ window.addEventListener('admin-session-ended', () => {
   verificationRequest += 1;
   verificationDocumentRequest += 1;
   listingsRequest += 1;
+  listingDetailRequest += 1;
   clearTimeout(usersSearchTimer);
   usersData = { state: 'loading', users: [], totalCount: null, limit: USER_PAGE_SIZE, offset: 0 };
   verificationData = { state: 'loading', requests: [], applicantError: null };
@@ -159,6 +169,8 @@ window.addEventListener('admin-session-ended', () => {
   verificationActionData = { state: 'idle' };
   verificationRejectionReason = '';
   listingsData = { state: 'loading', listings: [], totalCount: null, limit: LISTING_PAGE_SIZE, offset: 0 };
+  selectedListingId = null;
+  listingDetailData = { state: 'loading' };
   listingsQuery.search = '';
   listingsQuery.status = '';
   listingsQuery.offset = 0;
@@ -226,6 +238,17 @@ async function refreshListings() {
   render();
 }
 
+async function refreshListingDetail() {
+  if (page !== 'listing-review' || !selectedListingId) return;
+  const version = ++listingDetailRequest;
+  listingDetailData = { state: 'loading' };
+  render();
+  const result = await loadAdminListingDetail(supabase, selectedListingId);
+  if (version !== listingDetailRequest || page !== 'listing-review') return;
+  listingDetailData = result;
+  render();
+}
+
 async function refreshVerificationDocuments() {
   if (page !== 'verification-review' || !selectedVerificationId) return;
   const version = ++verificationDocumentRequest;
@@ -282,7 +305,7 @@ function listingsPage() {
 }
 
 function listingReviewPage() {
-  return `${heading('PET CONTENT', 'Listing details', 'No pet listing is selected.')}${emptyModuleMessage('Live listing details are not connected.')}`;
+  return `${heading('PET CONTENT', 'Listing details', 'Read-only pet and lister information from the live listing record.', '<button class="button button-outline" data-go="listings">← Back to Listings</button>')}${selectedListingId ? renderListingDetail(listingDetailData) : '<section class="detail-card"><div class="overview-state" role="status">Select a listing from the queue to view its details.</div></section>'}`;
 }
 
 function morePage() {
@@ -312,14 +335,14 @@ function render() {
   const onOverview = current === 'overview';
   const onUsers = current === 'users' || current === 'user-detail';
   const onVerificationQueue = current === 'verification';
-  const onListings = current === 'listings';
+  const onListings = current === 'listings' || current === 'listing-review';
   const queueStatus = verificationStatus(verificationData);
   const listingsStatus = listingQueueStatus(listingsData);
   const dataLabel = document.getElementById('workspace-data-label');
   const banner = document.getElementById('prototype-banner-copy');
   const footerLabel = document.getElementById('footer-data-label');
   if (dataLabel) {
-    const label = onOverview ? 'Live Overview' : onUsers ? 'Live User Directory' : onVerificationQueue ? queueStatus.label : onListings ? listingsStatus.label : current === 'verification-review' ? 'Review' : 'Not connected';
+    const label = onOverview ? 'Live Overview' : onUsers ? 'Live User Directory' : onVerificationQueue ? queueStatus.label : current === 'verification-review' ? 'Review' : onListings ? listingsStatus.label : 'Not connected';
     dataLabel.innerHTML = `<i></i> ${label}`;
     if (onVerificationQueue) dataLabel.dataset.state = queueStatus.state;
     else if (onListings) dataLabel.dataset.state = listingsStatus.state;
@@ -334,7 +357,7 @@ function render() {
     if (footerLabel) footerLabel.textContent = 'User directory fields are returned by the protected Admin RPC';
   }
   if (onListings) {
-    if (banner) banner.innerHTML = '<strong>Live listing queue</strong> · Read-only Admin access to listing details and authorized lister names. Pet photos are not uploaded yet.';
+    if (banner) banner.innerHTML = '<strong>Live listing management</strong> · Read-only Admin access to listing details and authorized lister information. Pet photos are not uploaded yet.';
     if (footerLabel) footerLabel.textContent = 'Live listing metadata; no listing images or review actions are available';
   }
   if (current === 'verification' || current === 'verification-review') {
@@ -360,6 +383,7 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('[data-verification-retry]')) { void refreshVerifications(); return; }
   if (event.target.closest('[data-document-retry]')) { void refreshVerificationDocuments(); return; }
   if (event.target.closest('[data-listings-retry]')) { void refreshListings(); return; }
+  if (event.target.closest('[data-listing-detail-retry]')) { void refreshListingDetail(); return; }
   const reviewAction = event.target.closest('[data-review-action]');
   if (reviewAction) { void submitVerificationReview(reviewAction.dataset.reviewAction); return; }
   const verificationReviewButton = event.target.closest('[data-verification-review]');
@@ -379,6 +403,18 @@ document.addEventListener('click', (event) => {
     page = 'user-detail';
     history.replaceState(null, '', `#user-detail:${encodeURIComponent(userDetailButton.dataset.userDetail)}`);
     render();
+    document.getElementById('sidebar').classList.remove('open');
+    window.scrollTo(0, 0);
+    return;
+  }
+  const listingDetailButton = event.target.closest('[data-listing-detail]');
+  if (listingDetailButton) {
+    selectedListingId = listingDetailButton.dataset.listingDetail;
+    listingDetailData = { state: 'loading' };
+    page = 'listing-review';
+    history.replaceState(null, '', listingDetailHash(selectedListingId));
+    render();
+    void refreshListingDetail();
     document.getElementById('sidebar').classList.remove('open');
     window.scrollTo(0, 0);
     return;
@@ -496,8 +532,12 @@ document.querySelector('.brand').addEventListener('click', (event) => {
 const supportedPages = new Set(['overview', 'users', 'user-detail', 'verification', 'verification-review', 'listings', 'listing-review', 'more', ...modules.map(({ id }) => id)]);
 const hashPage = location.hash.slice(1);
 const verificationReviewMatch = hashPage.match(/^verification-review:(.+)$/);
+const listingDetailMatch = hashPage.match(/^listing-review:(.+)$/);
 if (verificationReviewMatch) {
   try { selectedVerificationId = decodeURIComponent(verificationReviewMatch[1]); } catch { selectedVerificationId = null; }
 }
-const initialPage = verificationReviewMatch ? 'verification-review' : hashPage;
+if (listingDetailMatch) {
+  try { selectedListingId = decodeURIComponent(listingDetailMatch[1]); } catch { selectedListingId = null; }
+}
+const initialPage = verificationReviewMatch ? 'verification-review' : listingDetailMatch ? 'listing-review' : hashPage;
 go(supportedPages.has(initialPage) ? initialPage : 'overview', true);

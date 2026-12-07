@@ -57,7 +57,7 @@ function parseTotalCount(value) {
   return Number.isSafeInteger(count) && count >= 0 ? count : null;
 }
 
-async function loadListerNames(client, listerIds) {
+async function loadListerDirectory(client, listerIds) {
   const listers = new Map();
   if (!listerIds.size) return { listers, error: null };
 
@@ -76,7 +76,13 @@ async function loadListerNames(client, listerIds) {
       if (!data.length) break;
 
       for (const user of data) {
-        if (listerIds.has(user.user_id)) listers.set(user.user_id, user.full_name || null);
+        if (listerIds.has(user.user_id)) {
+          listers.set(user.user_id, {
+            user_id: user.user_id,
+            full_name: user.full_name || null,
+            email: user.email || null,
+          });
+        }
       }
 
       const pageTotal = parseTotalCount(data[0]?.total_count);
@@ -131,12 +137,48 @@ export async function loadAdminListings(client, { search = '', status = '', limi
   }
 
   const listerIds = new Set(response.data.map((listing) => listing.lister_id).filter(Boolean));
-  const { listers, error: listerError } = await loadListerNames(client, listerIds);
+  const { listers, error: listerError } = await loadListerDirectory(client, listerIds);
   if (listerError) return { state: 'error', message: listerError, listings: [], totalCount: null };
 
   const listings = response.data.map((listing) => ({
     ...listing,
-    lister: { full_name: listers.get(listing.lister_id) || 'Lister information unavailable' },
+    lister: { full_name: listers.get(listing.lister_id)?.full_name || 'Lister information unavailable' },
   }));
   return { state: 'success', listings, totalCount, limit: safePageSize, offset: safePageOffset };
+}
+
+const LISTING_ID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const LISTING_DETAIL_COLUMNS = 'id,lister_id,name,species,breed,age_months,gender,description,health_status,vaccination_status,address,city,province,latitude,longitude,status,reviewed_by,reviewed_at,created_at,updated_at';
+
+export async function loadAdminListingDetail(client, listingId) {
+  const id = String(listingId ?? '').trim();
+  if (!LISTING_ID_PATTERN.test(id)) {
+    return { state: 'missing', message: 'This listing could not be found.' };
+  }
+
+  const auth = await verifyAdmin(client);
+  if (auth.error) return { state: 'error', message: auth.error };
+
+  let result;
+  try {
+    result = await client
+      .from('pet_listings')
+      .select(LISTING_DETAIL_COLUMNS)
+      .eq('id', id)
+      .maybeSingle();
+  } catch (error) {
+    return { state: 'error', message: queryErrorMessage(error) };
+  }
+  if (result.error) return { state: 'error', message: queryErrorMessage(result.error) };
+  if (!result.data) return { state: 'missing', message: 'This listing could not be found or is not available to this Admin session.' };
+
+  const { listers, error: listerError } = await loadListerDirectory(client, new Set([result.data.lister_id].filter(Boolean)));
+  return {
+    state: 'success',
+    listing: {
+      ...result.data,
+      lister: listers.get(result.data.lister_id) || null,
+    },
+    listerError,
+  };
 }
